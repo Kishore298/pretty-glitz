@@ -1,4 +1,4 @@
-import React, { useState, useContext, useMemo } from 'react';
+import React, { useState, useContext, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Heart,
@@ -40,6 +40,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   const [copyToast, setCopyToast] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
+  const cardTopRef = useRef(null);
 
   const inWishlist = isInWishlist(product._id);
   const [error, setError] = useState('');
@@ -131,9 +132,6 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   // Resolved dynamic price based on piece count selection
   const resolvedPrice = selectedPieceCount ? selectedPieceCount.price : product.price;
   const resolvedOriginalPrice = selectedPieceCount ? selectedPieceCount.originalPrice : product.originalPrice;
-  const discountPercent = resolvedOriginalPrice
-    ? Math.round(((resolvedOriginalPrice - resolvedPrice) / resolvedOriginalPrice) * 100)
-    : 0;
 
   // Strict Cart Variant Matching: Stepper and "View Cart" only display when the exact variant matches
   const hasColors = availableColorVariants.length > 0;
@@ -182,19 +180,32 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
     setSelectedColor(cVar);
     setError('');
     // Smoothly jump activeImg to this color variant's image
-    const cVarUrl = cVar.images?.[0]?.url || (typeof cVar.images?.[0] === 'string' ? cVar.images[0] : null);
+    const firstImg = cVar?.images?.[0];
+    const cVarUrl = typeof firstImg === 'string' ? firstImg : firstImg?.url || null;
     if (cVarUrl) {
       const targetIdx = images.findIndex((img) => (typeof img === 'string' ? img : img.url) === cVarUrl);
       if (targetIdx !== -1) {
         setActiveImg(targetIdx);
       }
     }
-    if (selectedSize && cVar.sizes?.length > 0) {
+    if (selectedSize && cVar?.sizes?.length > 0) {
       const stillValid = cVar.sizes.find((s) => s.size === selectedSize && s.inStock !== false);
       if (!stillValid) {
         setSelectedSize(null);
       }
     }
+    // Ensure the top of this product card / image stays cleanly visible in viewport
+    requestAnimationFrame(() => {
+      const targetEl = cardTopRef.current;
+      if (targetEl) {
+        const navHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-height')) || 72;
+        const rect = targetEl.getBoundingClientRect();
+        if (rect.top < navHeight || rect.top > window.innerHeight * 0.45) {
+          const targetTop = rect.top + window.scrollY - navHeight - 8;
+          window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        }
+      }
+    });
   };
 
   const navigateToImageIndex = (idx) => {
@@ -219,10 +230,6 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   };
 
   const handleThumbnailClick = navigateToImageIndex;
-
-  const handleGalleryClick = () => {
-    setIsEnlargedModalOpen(true);
-  };
 
   const handleShare = async () => {
     const shareUrl = `${window.location.origin}${getProductUrl(product)}`;
@@ -287,7 +294,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   };
 
   return (
-    <div className={`collection-product-presentation ${isLast ? 'is-last' : ''}`}>
+    <div ref={cardTopRef} className={`collection-product-presentation ${isLast ? 'is-last' : ''}`}>
       <div className="product-detail-layout" style={{ width: '100%' }}>
 
         {/* ── Left Column: Clean Hero Product Gallery ───────────────── */}
@@ -303,10 +310,10 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             images={images}
             activeIndex={activeImg}
             onIndexChange={navigateToImageIndex}
-            onStageClick={handleGalleryClick}
             alt={product.name}
             imageWidth={1000}
             hasCornerButton
+            showDotsBackground={false}
           >
             {/* Desktop Previous / Next Chevron Navigation Arrows */}
             {hasMultipleImages && (
@@ -504,19 +511,22 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   })()})
                 </span>
               )}
-              {discountPercent > 0 && resolvedOriginalPrice && (
+              {selectedColor?.colorName && (
                 <span
                   style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    color: '#C4386C',
-                    background: 'rgba(196,56,108,0.1)',
-                    padding: '3px 9px',
-                    borderRadius: 6,
-                    marginBottom: 2,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    textTransform: 'capitalize',
+                    fontFamily: 'Outfit, sans-serif',
+                    alignSelf: 'center',
                   }}
                 >
-                  Save ₹{resolvedOriginalPrice - resolvedPrice}
+                  <span style={{ opacity: 0.45 }}>•</span>
+                  <span>{selectedColor.colorName}</span>
                 </span>
               )}
               {!product.inStock && (
@@ -533,7 +543,9 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   style={{
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: 12,
+                    width: '100%',
                     marginBottom: 6,
                   }}
                 >
@@ -592,8 +604,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                           color: isOutOfStock
                             ? 'var(--text-muted)'
                             : isSelected ? 'white' : 'var(--text)',
-                          border: isSelected ? '2px solid var(--accent, #C4386C)' : '1px solid var(--border)',
-                          borderRadius: 10,
+                          border: isSelected ? '1.5px solid var(--accent, #C4386C)' : '1px solid var(--border)',
+                          borderRadius: 8,
                           boxShadow: isSelected ? '0 4px 14px rgba(196,56,108,0.35)' : 'none',
                           cursor: isOutOfStock ? 'not-allowed' : 'pointer',
                           textDecoration: isOutOfStock ? 'line-through' : 'none',

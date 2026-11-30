@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState, useContext, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import api from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -49,6 +49,7 @@ const ProductDetail = () => {
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const productSectionRef = useRef(null);
 
   // Accordion States: Specifications expanded by default on ProductDetail; Shipping collapsed
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -145,11 +146,12 @@ const ProductDetail = () => {
     // 1. Showcase images from product.images
     if (Array.isArray(product.images) && product.images.length > 0) {
       product.images.forEach((img, i) => {
-        if (img?.url && !seenUrls.has(img.url)) {
-          seenUrls.add(img.url);
+        const imgUrl = typeof img === 'string' ? img : img?.url;
+        if (imgUrl && !seenUrls.has(imgUrl)) {
+          seenUrls.add(imgUrl);
           list.push({
             id: `showcase-${i}`,
-            url: img.url,
+            url: imgUrl,
             type: 'showcase',
             label: `Showcase Photo ${i + 1}`,
             colorVariant: null,
@@ -173,11 +175,12 @@ const ProductDetail = () => {
         if (isColorCompletelyOutOfStock(cVar)) return;
         if (Array.isArray(cVar.images)) {
           cVar.images.forEach((img, i) => {
-            if (img?.url && !seenUrls.has(img.url)) {
-              seenUrls.add(img.url);
+            const imgUrl = typeof img === 'string' ? img : img?.url;
+            if (imgUrl && !seenUrls.has(imgUrl)) {
+              seenUrls.add(imgUrl);
               list.push({
                 id: `color-${cVar._id || cVar.colorName}-${i}`,
-                url: img.url,
+                url: imgUrl,
                 type: 'color',
                 label: `${cVar.colorName} ${i > 0 ? `(${i + 1})` : ''}`.trim(),
                 colorVariant: cVar,
@@ -232,9 +235,6 @@ const ProductDetail = () => {
   // Resolved price (piece count price overrides product price)
   const resolvedPrice = selectedPieceCount ? selectedPieceCount.price : product?.price;
   const resolvedOriginalPrice = selectedPieceCount ? selectedPieceCount.originalPrice : product?.originalPrice;
-  const discountPercent = (resolvedOriginalPrice && resolvedPrice && resolvedOriginalPrice > resolvedPrice)
-    ? Math.round(((resolvedOriginalPrice - resolvedPrice) / resolvedOriginalPrice) * 100)
-    : 0;
 
   // Strict Cart Variant Matching: Stepper and "View Cart" only display when the exact variant matches
   const hasColors = Boolean(product?.colorVariants && product.colorVariants.length > 0);
@@ -369,7 +369,9 @@ const ProductDetail = () => {
 
   const handleColorSelect = (cVar) => {
     setSelectedColor(cVar);
-    setActiveCustomImage(cVar?.images?.[0]?.url || null);
+    const firstImg = cVar?.images?.[0];
+    const nextUrl = typeof firstImg === 'string' ? firstImg : firstImg?.url || null;
+    setActiveCustomImage(nextUrl);
     setError('');
     if (selectedSize && cVar?.sizes?.length > 0) {
       const stillValid = cVar.sizes.find(s => s.size === selectedSize && s.inStock !== false);
@@ -377,6 +379,16 @@ const ProductDetail = () => {
         setSelectedSize(null);
       }
     }
+
+    // Smoothly scroll to top of product section so selected colour image is clearly visible
+    requestAnimationFrame(() => {
+      const targetEl = productSectionRef.current;
+      if (targetEl) {
+        const navHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-height')) || 72;
+        const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight - 6;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
+    });
   };
 
   if (!product) return (
@@ -384,10 +396,6 @@ const ProductDetail = () => {
       <div className="skeleton" style={{ width: 120, height: 120, borderRadius: '50%' }} />
     </div>
   );
-
-  const handleGalleryClick = () => {
-    setIsImageModalOpen(true);
-  };
 
   const currentGalleryIndex = Math.max(0, allGalleryThumbnails.findIndex(t => t.url === currentMainImageUrl));
 
@@ -410,7 +418,7 @@ const ProductDetail = () => {
           )}
         </div>
 
-        <div className="product-detail-layout">
+        <div ref={productSectionRef} className="product-detail-layout">
 
           {/* ── Image Gallery (Showcase Default + Colour-Specific Selection) ── */}
           <div className="product-gallery-wrapper">
@@ -423,16 +431,16 @@ const ProductDetail = () => {
                   handleThumbnailClick(allGalleryThumbnails[idx]);
                 }
               }}
-              onStageClick={handleGalleryClick}
               alt={product.name}
               imageWidth={1200}
               priority
               borderRadius={5}
               hasCornerButton
+              showDotsBackground={false}
               style={{
                 width: '100%',
                 borderRadius: 5,
-                cursor: 'pointer',
+                cursor: 'default',
               }}
             >
               {/* Desktop Hover Next/Prev Arrows */}
@@ -596,21 +604,6 @@ const ProductDetail = () => {
                     ₹{resolvedOriginalPrice}
                   </span>
                 )}
-                {discountPercent > 0 && resolvedOriginalPrice && resolvedOriginalPrice > resolvedPrice && (
-                  <span
-                    style={{
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      color: '#C4386C',
-                      background: 'rgba(196,56,108,0.1)',
-                      padding: '2px 9px',
-                      borderRadius: 6,
-                      alignSelf: 'center',
-                    }}
-                  >
-                    Save ₹{resolvedOriginalPrice - resolvedPrice}
-                  </span>
-                )}
                 {product.packagingType && (
                   <span
                     className="product-detail-packaging-type"
@@ -636,6 +629,24 @@ const ProductDetail = () => {
                     })()})
                   </span>
                 )}
+                {selectedColor?.colorName && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: '0.86rem',
+                      fontWeight: 600,
+                      color: 'var(--text)',
+                      textTransform: 'capitalize',
+                      fontFamily: 'Outfit, sans-serif',
+                      alignSelf: 'center',
+                    }}
+                  >
+                    <span style={{ opacity: 0.45 }}>•</span>
+                    <span>{selectedColor.colorName}</span>
+                  </span>
+                )}
                 {!product.inStock && (
                   <span className="product-detail-stock-badge">
                     Out of Stock
@@ -650,7 +661,9 @@ const ProductDetail = () => {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'space-between',
                       gap: 12,
+                      width: '100%',
                       marginBottom: 6,
                     }}
                   >
@@ -709,8 +722,8 @@ const ProductDetail = () => {
                             color: isOutOfStock
                               ? 'var(--text-muted)'
                               : isSelected ? 'white' : 'var(--text)',
-                            border: isSelected ? '2px solid var(--accent, #C4386C)' : '1px solid var(--border)',
-                            borderRadius: 10,
+                            border: isSelected ? '1.5px solid var(--accent, #C4386C)' : '1px solid var(--border)',
+                            borderRadius: 8,
                             boxShadow: isSelected ? '0 4px 14px rgba(196,56,108,0.35)' : 'none',
                             cursor: isOutOfStock ? 'not-allowed' : 'pointer',
                             textDecoration: isOutOfStock ? 'line-through' : 'none',

@@ -11,7 +11,10 @@ const BANGLE_SIZES = [
   { size: '2.10', inches: '2.625" (2-10/16)', mm: '66.7 mm', circ: '8.24" (20.9 cm)', fit: 'Extra Large' },
 ];
 
-const BangleSizeChartModal = ({ isOpen, onClose }) => {
+// Set custom reference measurement image URL here when available
+const BANGLE_MEASUREMENT_IMAGE_URL = null;
+
+const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_MEASUREMENT_IMAGE_URL }) => {
   const { isDark } = useTheme();
 
   // Close on Escape key
@@ -177,6 +180,153 @@ const BangleSizeChartModal = ({ isOpen, onClose }) => {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* Visual Measurement Illustration Guide */}
+            <div
+              style={{
+                marginBottom: 18,
+                padding: '14px 16px',
+                borderRadius: 14,
+                border: '1px solid var(--border)',
+                background: isDark ? 'rgba(255, 255, 255, 0.025)' : 'rgba(196, 56, 108, 0.03)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <span
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.07em',
+                    textTransform: 'uppercase',
+                    color: 'var(--accent, #C4386C)',
+                  }}
+                >
+                  Visual Measurement Guide
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                  Measure inner edge to inner edge
+                </span>
+              </div>
+
+              {measurementImageUrl ? (
+                <div
+                  style={{
+                    width: '100%',
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    background: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <img
+                    src={measurementImageUrl}
+                    alt="How to measure your bangle inner diameter and wrist knuckle circumference"
+                    style={{
+                      width: '100%',
+                      maxHeight: 240,
+                      objectFit: 'contain',
+                      display: 'block',
+                      margin: '0 auto',
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                    gap: 12,
+                  }}
+                >
+                  {/* Illustration 1: Inner Diameter */}
+                  <div
+                    style={{
+                      borderRadius: 12,
+                      padding: '12px 10px 10px',
+                      background: isDark ? 'rgba(20, 19, 31, 0.7)' : '#FFFFFF',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <svg
+                      viewBox="0 0 220 118"
+                      role="img"
+                      aria-label="Illustration showing inner diameter measured straight across inside edges of a bangle"
+                      style={{ width: '100%', maxWidth: 210, height: 'auto', display: 'block', marginBottom: 6 }}
+                    >
+                      <circle cx="110" cy="54" r="40" fill="none" stroke="#C9A84C" strokeWidth="9" opacity="0.28" />
+                      <circle cx="110" cy="54" r="40" fill="none" stroke="#C4386C" strokeWidth="3.5" />
+                      <circle cx="110" cy="54" r="35.5" fill="none" stroke={isDark ? 'rgba(255,255,255,0.35)' : 'rgba(26,17,24,0.22)'} strokeWidth="1" strokeDasharray="3 3" />
+                      {/* Inner Diameter measurement arrow */}
+                      <line x1="76" y1="54" x2="144" y2="54" stroke="#C4386C" strokeWidth="2" />
+                      <polygon points="75,54 82,50 82,58" fill="#C4386C" />
+                      <polygon points="145,54 138,50 138,58" fill="#C4386C" />
+                      {/* Ruler tick bar below */}
+                      <line x1="74" y1="68" x2="146" y2="68" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.2" opacity="0.7" />
+                      <line x1="74" y1="64" x2="74" y2="72" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.4" />
+                      <line x1="110" y1="65" x2="110" y2="71" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.2" />
+                      <line x1="146" y1="64" x2="146" y2="72" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.4" />
+                      <text x="110" y="109" textAnchor="middle" fill={isDark ? '#F5F0F5' : '#1A1118'} fontSize="11" fontWeight="700" fontFamily="Outfit, sans-serif">
+                        Inner Diameter (mm / in)
+                      </text>
+                    </svg>
+                    <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                      Place ruler across center; measure inside edge to inside edge.
+                    </span>
+                  </div>
+
+                  {/* Illustration 2: Hand Circumference */}
+                  <div
+                    style={{
+                      borderRadius: 12,
+                      padding: '12px 10px 10px',
+                      background: isDark ? 'rgba(20, 19, 31, 0.7)' : '#FFFFFF',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <svg
+                      viewBox="0 0 220 118"
+                      role="img"
+                      aria-label="Illustration showing measuring tape wrapped around widest part of folded hand knuckles"
+                      style={{ width: '100%', maxWidth: 210, height: 'auto', display: 'block', marginBottom: 6 }}
+                    >
+                      {/* Stylized cupped hand silhouette */}
+                      <path
+                        d="M72 86 C68 68, 70 46, 82 32 C90 22, 108 18, 122 25 C135 32, 144 46, 145 64 C146 76, 141 86, 134 92"
+                        fill={isDark ? 'rgba(201,168,76,0.12)' : 'rgba(196,56,108,0.08)'}
+                        stroke={isDark ? '#D4C8D8' : '#6B5E6F'}
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                      {/* Thumb-to-pinky tucked arc */}
+                      <path
+                        d="M84 52 C98 44, 118 44, 132 54"
+                        fill="none"
+                        stroke={isDark ? '#D4C8D8' : '#6B5E6F'}
+                        strokeWidth="1.6"
+                        strokeDasharray="3 3"
+                      />
+                      {/* Measuring tape loop around knuckles */}
+                      <ellipse cx="109" cy="58" rx="40" ry="12" fill="none" stroke="#C4386C" strokeWidth="3.2" />
+                      <polygon points="145,53 151,58 143,62" fill="#C9A84C" />
+                      <text x="110" y="109" textAnchor="middle" fill={isDark ? '#F5F0F5' : '#1A1118'} fontSize="11" fontWeight="700" fontFamily="Outfit, sans-serif">
+                        Knuckle Circumference (cm)
+                      </text>
+                    </svg>
+                    <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                      Bring thumb &amp; little finger together; wrap tape around widest knuckle.
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* How to Measure Methods */}

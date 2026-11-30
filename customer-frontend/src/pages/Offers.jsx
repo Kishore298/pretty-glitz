@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
@@ -36,7 +37,16 @@ const Offers = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', paddingTop: 'var(--nav-height, 76px)', paddingBottom: 100 }}>
+    <div className="offers-page" style={{ paddingBottom: 100 }}>
+      {/* Breadcrumb Bar aligned consistently with other pages */}
+      <div className="section-padding" style={{ maxWidth: 1280, margin: '0 auto' }}>
+        <div className="breadcrumb">
+          <Link to="/">Home</Link>
+          <ChevronRight size={11} className="separator" />
+          <span style={{ color: 'var(--accent)', fontWeight: 600 }}>Special Offers</span>
+        </div>
+      </div>
+
       {/* ── Banner ────────────────────────────────────────────── */}
       <div className="page-banner" style={{ 
         background: 'var(--bg-secondary)',
@@ -54,11 +64,6 @@ const Offers = () => {
 
         <div className="section-padding" style={{ position: 'relative', zIndex: 2, textAlign: 'center', width: '100%' }}>
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            {/* Breadcrumb Bar */}
-            <div className="breadcrumb">
-              <Link to="/">Home</Link>
-            </div>
-
             <h1 style={{
               fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 700,
               fontSize: 'clamp(2rem, 5vw, 3.5rem)',

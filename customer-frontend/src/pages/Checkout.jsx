@@ -152,17 +152,24 @@ const Checkout = () => {
   );
   const [pushEnabling, setPushEnabling] = useState(false);
   const idempotencyKeyRef = useRef('pg_ord_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+  const orderCartClearedRef = useRef(false);
 
-  // Validate cart stock on mount; redirect if any item is out of stock
+  const handleOrderPlacedCartClear = () => {
+    if (orderCartClearedRef.current) return;
+    orderCartClearedRef.current = true;
+    clearCart({ reason: 'order_placed', orderId: createdOrderId });
+  };
+
+  // Validate cart stock on mount; redirect if any item is out of stock (skip once order is submitted)
   useEffect(() => {
-    if (validateCartStock && cartItems.length > 0) {
+    if (!redirecting && validateCartStock && cartItems.length > 0) {
       validateCartStock().then((res) => {
         if (res && res.isValid === false) {
           navigate('/cart');
         }
       });
     }
-  }, [validateCartStock, cartItems.length, navigate]);
+  }, [redirecting, validateCartStock, cartItems.length, navigate]);
 
   if (cartItems.length === 0 && !redirecting) return <Navigate to="/cart" />;
 
@@ -390,7 +397,7 @@ const Checkout = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <button
               onClick={() => {
-                clearCart();
+                handleOrderPlacedCartClear();
                 navigate('/');
               }}
               style={{
@@ -411,7 +418,7 @@ const Checkout = () => {
 
             <Link
               to="/account"
-              onClick={() => clearCart()}
+              onClick={handleOrderPlacedCartClear}
               style={{
                 width: '100%',
                 padding: '12px',

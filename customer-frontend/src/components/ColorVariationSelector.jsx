@@ -222,51 +222,6 @@ const ColorVariationSelector = ({
             )
           </span>
         </div>
-
-        {selectedColor && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '2px 8px 2px 4px',
-              borderRadius: 999,
-              background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(26,17,24,0.04)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            {/* Mini Color Swatch */}
-            <div
-              style={{
-                width: 16,
-                height: 16,
-                borderRadius: '50%',
-                overflow: 'hidden',
-                background: selectedColor.colorCode || '#C4386C',
-                border: '1px solid rgba(0,0,0,0.15)',
-                flexShrink: 0,
-              }}
-            >
-              {(selectedColor.images?.[0]?.url || fallbackImage) && (
-                <img
-                  src={optimizeImageUrl(selectedColor.images?.[0]?.url || fallbackImage, 60)}
-                  alt=""
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                />
-              )}
-            </div>
-            <span
-              style={{
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                color: 'var(--accent, #C4386C)',
-                textTransform: 'capitalize',
-              }}
-            >
-              {selectedColor.colorName}
-            </span>
-          </div>
-        )}
       </div>
 
       {/* Smooth Height-Animated Outer Wrapper */}

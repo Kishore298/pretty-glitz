@@ -53,7 +53,7 @@ const Cart = () => {
           <p style={{ color: 'var(--text-secondary)', marginBottom: 32, maxWidth: 360, margin: '0 auto 32px', fontSize: '0.95rem', lineHeight: 1.6 }}>
             Looks like you haven't added anything yet. Discover our premium collections to find something beautiful.
           </p>
-          <Link to="/" style={{
+          <Link to="/collections" style={{
             display: 'inline-flex', alignItems: 'center', gap: 8,
             background: 'var(--accent-gradient)',
             color: 'white',

@@ -29,6 +29,8 @@ export const CartProvider = ({ children }) => {
   });
 
   const syncedRef = useRef(false);
+  const suppressRemovalToastsRef = useRef(false);
+  const orderClearedToastRef = useRef(false);
   const cartItemsRef = useRef(cartItems);
   useEffect(() => {
     cartItemsRef.current = cartItems;
@@ -71,6 +73,7 @@ export const CartProvider = ({ children }) => {
   // ── addToCart ─────────────────────────────────────────────────────────────────
 
   const addToCart = useCallback(async (product, size, quantity = 1, pieceCount = null, priceOverride = null, colorVariant = null) => {
+    orderClearedToastRef.current = false;
     const stockInfo = resolveStock(product, size, colorVariant);
     if (!stockInfo.isAvailable) {
       showToast({
@@ -183,13 +186,14 @@ export const CartProvider = ({ children }) => {
 
   // ── removeFromCart ────────────────────────────────────────────────────────────
 
-  const removeFromCart = useCallback(async (productId, size, pieceCount = null, colorVariantId = null) => {
+  const removeFromCart = useCallback(async (productId, size, pieceCount = null, colorVariantId = null, options = {}) => {
     const variantKey = typeof productId === 'string' && productId.includes('::')
       ? productId
       : buildVariantKey(toProductId(productId), size, pieceCount, colorVariantId);
 
     const itemToRemove = cartItemsRef.current.find(i => i.variantKey === variantKey);
-    if (itemToRemove) {
+    const shouldSuppressToast = Boolean(options?.silent || suppressRemovalToastsRef.current);
+    if (itemToRemove && !shouldSuppressToast) {
       const prodName = itemToRemove?.product?.name || 'Product';
       const variantDesc = [itemToRemove?.colorName, itemToRemove?.size ? `Size: ${itemToRemove.size}` : null].filter(Boolean).join(', ');
       const displayMsg = variantDesc ? `${prodName} (${variantDesc})` : prodName;
@@ -310,20 +314,57 @@ export const CartProvider = ({ children }) => {
 
   // ── clearCart ─────────────────────────────────────────────────────────────────
 
-  const clearCart = useCallback(async () => {
+  const clearCart = useCallback(async (options = {}) => {
+    const { silent = false, reason = null, customToast = null } = options || {};
+    const isOrderPlaced = reason === 'order_placed';
+    const hadItems = cartItemsRef.current.length > 0;
+
+    if (isOrderPlaced) {
+      suppressRemovalToastsRef.current = true;
+      // Clear any lingering per-item removal/info toasts before posting consolidated order toast
+      setToasts(prev => prev.filter(t => t.type !== 'removal' && t.title !== 'Bag Cleared'));
+    }
+
     setCartItems([]);
     localStorage.removeItem(LS_CART_KEY);
 
-    showToast({
-      title: 'Bag Cleared',
-      message: 'All items were removed from your shopping bag.',
-      type: 'info',
-      showViewCart: false,
-    });
+    if (!silent) {
+      if (isOrderPlaced) {
+        if (!orderClearedToastRef.current && hadItems) {
+          orderClearedToastRef.current = true;
+          showToast(
+            customToast || {
+              title: 'Order Placed Successfully',
+              message: 'Your order has been placed and your shopping bag has been cleared.',
+              type: 'success',
+              showViewCart: false,
+              duration: 4200,
+            }
+          );
+        }
+      } else {
+        showToast(
+          customToast || {
+            title: 'Bag Cleared',
+            message: 'All items were removed from your shopping bag.',
+            type: 'info',
+            showViewCart: false,
+          }
+        );
+      }
+    }
 
     const token = localStorage.getItem('customerToken');
-    if (token) {
-      try { await api.delete('/cart'); } catch { /* best-effort */ }
+    try {
+      if (token) {
+        await api.delete('/cart');
+      }
+    } catch {
+      /* best-effort */
+    } finally {
+      if (isOrderPlaced) {
+        suppressRemovalToastsRef.current = false;
+      }
     }
   }, [showToast]);
 

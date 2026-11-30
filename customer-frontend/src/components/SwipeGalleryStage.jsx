@@ -22,6 +22,7 @@ const SwipeGalleryStage = ({
   priority = false,
   borderRadius = 0,
   hasCornerButton = false,
+  showDotsBackground = true,
   className = '',
   style = {},
   children,
@@ -238,6 +239,7 @@ const SwipeGalleryStage = ({
         {safeCount > 0 ? (
           images.map((item, idx) => {
             const rawUrl = typeof item === 'string' ? item : item?.url;
+            const isLogoPlaceholder = !rawUrl || (typeof rawUrl === 'string' && (rawUrl === logoImg || rawUrl.includes('pretty-glitz-logo')));
             const isNear = Math.abs(idx - clampedIndex) <= 1 || idx === 0;
             return (
               <div
@@ -251,21 +253,26 @@ const SwipeGalleryStage = ({
                 }}
               >
                 <img
-                  src={rawUrl ? optimizeImageUrl(rawUrl, imageWidth) : logoImg}
+                  src={!isLogoPlaceholder ? optimizeImageUrl(rawUrl, imageWidth) : logoImg}
                   alt={`${alt} ${safeCount > 1 ? `(${idx + 1})` : ''}`.trim()}
                   loading={priority && idx === clampedIndex ? 'eager' : isNear ? 'eager' : 'lazy'}
                   decoding="async"
                   draggable={false}
+                  className={isLogoPlaceholder ? 'pg-gallery-logo-fallback' : undefined}
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     e.currentTarget.src = logoImg;
+                    e.currentTarget.classList.add('pg-gallery-logo-fallback');
                     e.currentTarget.style.objectFit = 'contain';
-                    e.currentTarget.style.padding = '40px';
+                    e.currentTarget.style.padding = '28px';
+                    e.currentTarget.style.boxSizing = 'border-box';
                   }}
                   style={{
                     width: '100%',
                     height: '100%',
-                    objectFit: 'cover',
+                    objectFit: isLogoPlaceholder ? 'contain' : 'cover',
+                    padding: isLogoPlaceholder ? '28px' : 0,
+                    boxSizing: 'border-box',
                     display: 'block',
                     borderRadius,
                     pointerEvents: 'none',
@@ -279,11 +286,13 @@ const SwipeGalleryStage = ({
             <img
               src={logoImg}
               alt={alt}
+              className="pg-gallery-logo-fallback"
               style={{
                 width: '100%',
                 height: '100%',
                 objectFit: 'contain',
-                padding: '40px',
+                padding: '28px',
+                boxSizing: 'border-box',
                 display: 'block',
               }}
             />
@@ -306,10 +315,10 @@ const SwipeGalleryStage = ({
             alignItems: 'center',
             gap: 6,
             zIndex: 5,
-            padding: '5px 10px',
-            borderRadius: 999,
-            background: 'rgba(15, 12, 18, 0.52)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
+            padding: showDotsBackground ? '5px 10px' : '4px 6px',
+            borderRadius: showDotsBackground ? 999 : 0,
+            background: showDotsBackground ? 'rgba(15, 12, 18, 0.52)' : 'transparent',
+            border: showDotsBackground ? '1px solid rgba(255, 255, 255, 0.2)' : 'none',
             maxWidth: hasCornerButton ? 'calc(100% - 108px)' : 'calc(100% - 32px)',
             overflowX: 'auto',
             scrollbarWidth: 'none',
@@ -337,8 +346,10 @@ const SwipeGalleryStage = ({
                   width: isCurrent ? 18 : 6,
                   height: 6,
                   borderRadius: 999,
-                  background: isCurrent ? 'var(--accent, #C4386C)' : 'rgba(255, 255, 255, 0.65)',
-                  boxShadow: isCurrent ? '0 0 6px rgba(196, 56, 108, 0.7)' : 'none',
+                  background: isCurrent ? 'var(--accent, #C4386C)' : 'rgba(255, 255, 255, 0.78)',
+                  boxShadow: isCurrent
+                    ? '0 0 6px rgba(196, 56, 108, 0.7)'
+                    : showDotsBackground ? 'none' : '0 1px 3px rgba(0, 0, 0, 0.45)',
                   border: 'none',
                   padding: 0,
                   cursor: 'pointer',

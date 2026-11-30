@@ -590,7 +590,8 @@ section,
 .category-page,
 .cart-page,
 .categories-page,
-.checkout-page {
+.checkout-page,
+.offers-page {
   min-height: 100vh;
   padding-top: calc(var(--nav-height, 76px) + 3.5px) !important;
   box-sizing: border-box;
@@ -601,7 +602,8 @@ section,
   .category-page,
   .cart-page,
   .categories-page,
-  .checkout-page {
+  .checkout-page,
+  .offers-page {
     padding-top: calc(var(--nav-height, 68px) + 3px) !important;
   }
 }
@@ -927,13 +929,13 @@ section,
 /* ─── Product Detail Responsive Layout ─────────────────── */
 .product-detail-page {
   min-height: 100vh;
-  padding-top: calc(var(--nav-height, 76px) + 3.5px) !important;
+  padding-top: calc(var(--nav-height, 76px) + 1px) !important;
   padding-bottom: 90px;
 }
 
 @media (max-width: 768px) {
   .product-detail-page {
-    padding-top: calc(var(--nav-height, 68px) + 3px) !important;
+    padding-top: calc(var(--nav-height, 68px) + 1px) !important;
   }
 }
 
@@ -962,13 +964,13 @@ section,
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 @media (min-width: 1024px) {
   .product-gallery-wrapper {
-    width: 48%;
-    max-width: 480px;
+    width: 61%;
+    max-width: 660px;
   }
 }
 
@@ -1017,12 +1019,12 @@ section,
   justify-content: center;
 }
 
-/* Product Details Page Main Hero Gallery: Clean proportional presentation, full width */
+/* Product Details Page Main Hero Gallery: Clean proportional presentation, visually dominant */
 .product-detail-gallery-main {
   width: 100% !important;
-  max-width: 440px !important;
-  aspect-ratio: 1 / 1 !important;
-  max-height: 440px !important;
+  max-width: 100% !important;
+  aspect-ratio: 1 / 0.92 !important;
+  max-height: 480px !important;
   min-height: unset !important;
   margin: 0 auto;
   border-radius: 18px;
@@ -1042,8 +1044,8 @@ section,
 .collection-product-gallery-main {
   width: 100% !important;
   max-width: 100% !important;
-  height: 340px !important;
-  max-height: 340px !important;
+  height: 320px !important;
+  max-height: 320px !important;
   aspect-ratio: unset !important;
   margin: 0 auto;
   border-radius: 16px;
@@ -1057,6 +1059,16 @@ section,
   width: 100% !important;
   height: 100% !important;
   display: block !important;
+}
+
+/* Prevent fallback brand logo image from cropping or clipping inside cover-fitted galleries */
+.product-gallery-main img.pg-gallery-logo-fallback,
+.product-detail-gallery-main img.pg-gallery-logo-fallback,
+.collection-product-gallery-main img.pg-gallery-logo-fallback {
+  object-fit: contain !important;
+  object-position: center center !important;
+  padding: 24px !important;
+  box-sizing: border-box !important;
 }
 
 .product-gallery-zoom-badge {
@@ -1129,8 +1141,8 @@ section,
 
 @media (min-width: 1024px) {
   .product-info-wrapper {
-    width: 50%;
-    padding-top: 8px;
+    width: 37%;
+    padding-top: 2px;
   }
 }
 
@@ -1188,7 +1200,7 @@ section,
 
 .product-detail-title {
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-size: clamp(calc(1.35rem + 1px), calc(3vw + 1px), calc(1.85rem + 1px));
   font-weight: 800;
   color: var(--accent, #C4386C);
   margin: 0;
@@ -1231,7 +1243,7 @@ section,
   text-decoration: none !important;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-weight: 800;
-  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-size: clamp(calc(1.35rem + 1px), calc(3vw + 1px), calc(1.85rem + 1px));
   line-height: 1.15;
   background: linear-gradient(110deg,
       var(--accent, #C4386C) 0%,
@@ -1259,7 +1271,7 @@ section,
 @media (max-width: 768px) {
   .complete-look-title-link,
   .complete-your-look-title {
-    font-size: 1.25rem;
+    font-size: calc(1.25rem + 1px);
     line-height: 1.15;
   }
 }
@@ -1273,8 +1285,9 @@ section,
 
 .product-detail-price-row {
   display: flex;
-  align-items: flex-end;
-  gap: 14px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 12px;
   margin-bottom: 12px;
 }
 
@@ -1324,12 +1337,12 @@ section,
   width: auto;
   min-width: unset;
   height: auto;
-  padding: 6px 14px;
-  border-radius: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1547,7 +1560,7 @@ section,
 /* ── Mobile Compact Tweaks (<= 768px) ───────────────────── */
 @media (max-width: 768px) {
   .product-detail-page {
-    padding-top: calc(var(--nav-height, 68px) + 3px) !important;
+    padding-top: calc(var(--nav-height, 68px) + 1px) !important;
     padding-bottom: 50px;
   }
 
@@ -1586,13 +1599,13 @@ section,
     border-radius: 14px;
   }
 
-  /* Product Details Page Hero Gallery on Mobile: Full, crisp gallery size */
+  /* Product Details Page Hero Gallery on Mobile: Balanced top height while remaining visually dominant */
   .product-detail-gallery-main {
     width: 100% !important;
     max-width: 100% !important;
-    aspect-ratio: 1 / 1 !important;
+    aspect-ratio: 1 / 0.95 !important;
     min-height: unset !important;
-    max-height: 390px !important;
+    max-height: 365px !important;
     border-radius: 16px;
     margin: 0 auto;
   }
@@ -1601,8 +1614,8 @@ section,
   .collection-product-gallery-main {
     width: 100% !important;
     max-width: 100% !important;
-    height: 290px !important;
-    max-height: 290px !important;
+    height: 274px !important;
+    max-height: 274px !important;
     aspect-ratio: unset !important;
     border-radius: 14px;
     margin: 0 auto;
@@ -1635,7 +1648,7 @@ section,
   }
 
   .product-detail-title {
-    font-size: 1.25rem !important;
+    font-size: calc(1.25rem + 1px) !important;
     font-weight: 800;
     margin: 0;
     line-height: 1.15 !important;
@@ -1689,10 +1702,10 @@ section,
   .product-size-btn {
     width: auto;
     min-width: unset;
-    height: 30px !important;
-    padding: 3px 8px !important;
+    height: 26px !important;
+    padding: 2px 7px !important;
     border-radius: 6px;
-    font-size: 0.72rem !important;
+    font-size: 0.69rem !important;
   }
 
   .product-piece-btn {
