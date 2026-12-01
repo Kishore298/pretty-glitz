@@ -629,24 +629,6 @@ const ProductDetail = () => {
                     })()})
                   </span>
                 )}
-                {selectedColor?.colorName && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      fontSize: '0.86rem',
-                      fontWeight: 600,
-                      color: 'var(--text)',
-                      textTransform: 'capitalize',
-                      fontFamily: 'Outfit, sans-serif',
-                      alignSelf: 'center',
-                    }}
-                  >
-                    <span style={{ opacity: 0.45 }}>•</span>
-                    <span>{selectedColor.colorName}</span>
-                  </span>
-                )}
                 {!product.inStock && (
                   <span className="product-detail-stock-badge">
                     Out of Stock

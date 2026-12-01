@@ -222,6 +222,55 @@ const ColorVariationSelector = ({
             )
           </span>
         </div>
+
+        {selectedColor && (
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '2px 8px 2px 4px',
+              borderRadius: 999,
+              background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(26,17,24,0.04)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            {/* Mini Color Swatch */}
+            <div
+              style={{
+                width: 16,
+                height: 16,
+                borderRadius: '50%',
+                overflow: 'hidden',
+                background: selectedColor.colorCode || '#C4386C',
+                border: '1px solid rgba(0,0,0,0.15)',
+                flexShrink: 0,
+              }}
+            >
+              {(() => {
+                const firstImg = selectedColor.images?.[0];
+                const thumbUrl = (typeof firstImg === 'string' ? firstImg : firstImg?.url) || fallbackImage;
+                return thumbUrl ? (
+                  <img
+                    src={optimizeImageUrl(thumbUrl, 60)}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : null;
+              })()}
+            </div>
+            <span
+              style={{
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                color: 'var(--text)',
+                textTransform: 'capitalize',
+              }}
+            >
+              {selectedColor.colorName}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Smooth Height-Animated Outer Wrapper */}

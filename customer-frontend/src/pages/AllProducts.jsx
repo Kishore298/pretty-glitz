@@ -149,7 +149,8 @@ const AllProducts = () => {
 
             <h1 style={{
               fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 700,
-              fontSize: 'clamp(2rem, 5vw, 3.5rem)',
+              fontSize: 'clamp(1.6rem, 3.8vw, 2.35rem)',
+              lineHeight: 1.15,
               color: 'var(--text)', 
               margin: 0,
             }}>
@@ -157,7 +158,9 @@ const AllProducts = () => {
             </h1>
             <p style={{ 
               color: 'var(--text-secondary)', 
-              marginTop: 12, fontSize: '0.95rem' 
+              margin: '4px auto 0',
+              fontSize: 'clamp(0.84rem, 2.2vw, 0.95rem)',
+              lineHeight: 1.4,
             }}>
               Explore our complete collection of exquisite accessories and elegant jewelry.
             </p>

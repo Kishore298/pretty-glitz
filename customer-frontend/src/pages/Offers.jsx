@@ -48,11 +48,12 @@ const Offers = () => {
       </div>
 
       {/* ── Banner ────────────────────────────────────────────── */}
-      <div className="page-banner" style={{ 
+      <div className="page-banner offers-hero-banner" style={{ 
         background: 'var(--bg-secondary)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         borderBottom: `1px solid var(--border)`,
-        position: 'relative'
+        position: 'relative',
+        overflow: 'hidden',
       }}>
         {/* Decorative background blob */}
         <div style={{
@@ -63,10 +64,11 @@ const Offers = () => {
         }} />
 
         <div className="section-padding" style={{ position: 'relative', zIndex: 2, textAlign: 'center', width: '100%' }}>
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
             <h1 style={{
               fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 700,
-              fontSize: 'clamp(2rem, 5vw, 3.5rem)',
+              fontSize: 'clamp(1.6rem, 3.8vw, 2.35rem)',
+              lineHeight: 1.15,
               color: 'var(--text)', 
               margin: 0,
             }}>
@@ -74,7 +76,10 @@ const Offers = () => {
             </h1>
             <p style={{ 
               color: 'var(--text-secondary)', 
-              marginTop: 12, fontSize: '0.95rem' 
+              margin: '4px auto 0',
+              fontSize: 'clamp(0.84rem, 2.2vw, 0.95rem)',
+              lineHeight: 1.4,
+              maxWidth: 500,
             }}>
               Explore our exclusive deals and discounted collections.
             </p>
@@ -83,7 +88,7 @@ const Offers = () => {
       </div>
 
       {/* ── Product Grid ──────────────────────────────────────── */}
-      <div className="section-padding" style={{ maxWidth: 1280, margin: '40px auto 0' }}>
+      <div className="section-padding offers-products-wrap" style={{ maxWidth: 1280, margin: '18px auto 0' }}>
         {loading ? (
           <div className="product-grid-4">
             {Array.from({ length: 8 }).map((_, i) => (

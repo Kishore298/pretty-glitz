@@ -403,7 +403,17 @@ section,
   }
 
   .page-banner {
-    height: 160px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 18px 0 !important;
+  }
+
+  .offers-hero-banner {
+    padding: 14px 0 !important;
+  }
+
+  .offers-products-wrap {
+    margin-top: 12px !important;
   }
 }
 
@@ -426,7 +436,12 @@ section,
 }
 
 .page-banner {
-  height: 220px;
+  height: auto;
+  padding: 28px 0;
+}
+
+.offers-hero-banner {
+  padding: 20px 0;
 }
 
 /* ─── Spin animation ───────────────────────────────────── */
@@ -1040,12 +1055,12 @@ section,
   height: 100% !important;
 }
 
-/* Complete Your Look Companion Image: Full width, zero side white space, reduced height, image fits card */
+/* Complete Your Look Companion Image: Full width, zero side white space, taller proportional height on larger screens */
 .collection-product-gallery-main {
   width: 100% !important;
   max-width: 100% !important;
-  height: 320px !important;
-  max-height: 320px !important;
+  height: 400px !important;
+  max-height: 400px !important;
   aspect-ratio: unset !important;
   margin: 0 auto;
   border-radius: 16px;
