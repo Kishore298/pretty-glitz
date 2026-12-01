@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronLeft, ChevronRight, ExternalLink, ArrowLeft } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, ExternalLink, ArrowLeft, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
@@ -193,25 +193,6 @@ const ProductImageModal = ({
   // Show thumbnail section only if product has multiple images (omitted for single-image products per wireframe)
   const showThumbnailSection = images.length > 1;
 
-  // Distribute compact thumbnails into lines of 7 items per line (filling width edge-to-edge)
-  const thumbnailRows = React.useMemo(() => {
-    if (!showThumbnailSection || images.length === 0) return [];
-    const total = images.length;
-    const itemsPerRow = 7;
-    const rows = [];
-    for (let i = 0; i < total; i += itemsPerRow) {
-      const start = i;
-      const rowSlice = images.slice(start, start + itemsPerRow);
-      rows.push(
-        rowSlice.map((item, idx) => ({
-          item,
-          globalIdx: start + idx,
-        }))
-      );
-    }
-    return rows;
-  }, [images, showThumbnailSection]);
-
   const hasViewDetailsButton = Boolean(showViewDetails && product);
   const isPortraitMode = aspectRatio === '3 / 4' || aspectRatio === '9 / 16';
 
@@ -351,50 +332,129 @@ const ProductImageModal = ({
               )}
             </div>
 
-            {/* Thumbnail Section (Enclosed Box with Lines & Dividers matching Wireframe, All visible at once) */}
+            {/* Thumbnail Section: Identical card style to Product Detail & Complete Your Look, responsive count & fixed height per device */}
             {showThumbnailSection && (
               <div className="modal-thumbnail-section">
-                {thumbnailRows.map((row, rowIdx) => (
-                  <React.Fragment key={rowIdx}>
-                    {rowIdx > 0 && <div className="modal-thumbnail-row-divider" />}
-                    <div className="modal-thumbnail-row">
-                      {row.map(({ item, globalIdx }) => {
-                        const imgUrl = typeof item === 'string' ? item : item?.url;
-                        const isThumbActive = globalIdx === activeIndex;
-                        const thumbLabel = typeof item === 'object'
-                          ? (item?.colorVariant?.colorName || item?.label || `Photo ${globalIdx + 1}`)
-                          : `Photo ${globalIdx + 1}`;
+                <div className="modal-thumbnail-grid">
+                  {images.map((item, globalIdx) => {
+                    const imgUrl = typeof item === 'string' ? item : item?.url;
+                    const isThumbActive = globalIdx === activeIndex;
+                    const rawLabel = typeof item === 'object'
+                      ? (item?.colorVariant?.colorName || item?.label || `Photo ${globalIdx + 1}`)
+                      : `Photo ${globalIdx + 1}`;
+                    const thumbLabel = rawLabel.replace(/^Showcase Photo\s*/i, 'Photo ') || `Photo ${globalIdx + 1}`;
+                    const swatchCode = typeof item === 'object' ? item?.colorVariant?.colorCode : null;
 
-                        return (
-                          <button
-                            key={globalIdx}
-                            ref={isThumbActive ? activeThumbRef : null}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              updateActiveIndex(globalIdx);
+                    return (
+                      <button
+                        key={item?.id || imgUrl || globalIdx}
+                        ref={isThumbActive ? activeThumbRef : null}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateActiveIndex(globalIdx);
+                        }}
+                        aria-label={`Select ${thumbLabel}`}
+                        aria-pressed={isThumbActive}
+                        title={thumbLabel}
+                        className={`modal-thumb-card ${isThumbActive ? 'is-selected' : ''}`}
+                        style={{
+                          position: 'relative',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          width: '100%',
+                          padding: '4px 3px 5px',
+                          borderRadius: 10,
+                          border: isThumbActive
+                            ? '2px solid var(--accent, #C4386C)'
+                            : '1px solid var(--border)',
+                          background: isThumbActive
+                            ? isDark
+                              ? 'rgba(196,56,108,0.18)'
+                              : 'rgba(196,56,108,0.06)'
+                            : isDark
+                            ? 'rgba(255,255,255,0.03)'
+                            : '#FFFFFF',
+                          boxShadow: isThumbActive ? '0 3px 12px rgba(196,56,108,0.25)' : 'none',
+                          cursor: 'pointer',
+                          transition: 'border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease',
+                          userSelect: 'none',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        {/* Selected Checkmark Badge matching ColorVariationSelector */}
+                        {isThumbActive && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: 3,
+                              right: 3,
+                              width: 15,
+                              height: 15,
+                              borderRadius: '50%',
+                              background: 'var(--accent, #C4386C)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              zIndex: 2,
+                              boxShadow: '0 2px 6px rgba(196,56,108,0.4)',
                             }}
-                            aria-label={`Select ${thumbLabel}`}
-                            title={thumbLabel}
-                            className={`modal-thumb-btn ${isThumbActive ? 'is-active' : ''}`}
                           >
-                            <img
-                              src={optimizeImageUrl(imgUrl, 200)}
-                              alt={thumbLabel}
-                              loading="lazy"
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'cover',
-                                display: 'block',
-                              }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </React.Fragment>
-                ))}
+                            <Check size={10} color="#FFFFFF" strokeWidth={3} />
+                          </span>
+                        )}
+
+                        {/* Square Thumbnail Image Box matching ColorVariationSelector */}
+                        <div
+                          style={{
+                            width: '100%',
+                            aspectRatio: '1 / 1',
+                            borderRadius: 7,
+                            overflow: 'hidden',
+                            background: swatchCode || (isDark ? 'rgba(255,255,255,0.04)' : '#FAF6EE'),
+                            border: 'none',
+                            position: 'relative',
+                            flexShrink: 0,
+                            marginBottom: 4,
+                          }}
+                        >
+                          <img
+                            src={optimizeImageUrl(imgUrl, 160)}
+                            alt={thumbLabel}
+                            loading="lazy"
+                            decoding="async"
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover',
+                              display: 'block',
+                            }}
+                          />
+                        </div>
+
+                        {/* Label matching ColorVariationSelector */}
+                        <span
+                          style={{
+                            fontSize: '0.66rem',
+                            fontWeight: isThumbActive ? 700 : 500,
+                            color: isThumbActive ? 'var(--accent, #C4386C)' : 'var(--text)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            maxWidth: '100%',
+                            padding: '0 1px',
+                            textAlign: 'center',
+                            lineHeight: 1.15,
+                            textTransform: 'capitalize',
+                          }}
+                        >
+                          {thumbLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -446,10 +506,6 @@ const ProductImageModal = ({
                 box-sizing: border-box;
                 transform: none !important;
                 max-height: 96vh;
-              }
-
-              .product-image-modal-card.is-portrait-card {
-                max-width: 420px;
               }
 
               .product-image-modal-header {
@@ -512,12 +568,12 @@ const ProductImageModal = ({
 
               .product-image-modal-stage.is-square-stage {
                 aspect-ratio: 1 / 1;
-                max-height: min(44vh, 350px);
+                max-height: min(39vh, 320px);
               }
 
               .product-image-modal-stage.is-portrait-stage {
                 aspect-ratio: 3 / 4;
-                max-height: min(48vh, 380px);
+                max-height: min(42vh, 340px);
               }
 
               /* Carousel Dot Indicators on Main Image Stage */
@@ -620,59 +676,91 @@ const ProductImageModal = ({
                 letter-spacing: 0.02em;
               }
 
-              /* Enclosed Box for Thumbnail Section (Wireframe Design: Lines 1, 2, 3 with Dividers - All visible at once, no scrollbar) */
+              /* Fixed-Height Scrollable Box for Thumbnail Cards (at least 2 full rows visible per device) */
               .modal-thumbnail-section {
                 width: 100%;
+                height: 176px;
+                flex-shrink: 0;
                 background: transparent;
                 border: 1.5px solid var(--border);
                 border-radius: 12px;
-                padding: 7px 8px;
+                padding: 7px;
                 margin-top: 8px;
                 box-sizing: border-box;
+                overflow-y: auto;
+                overflow-x: hidden;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: thin;
+                scrollbar-color: rgba(196, 56, 108, 0.35) transparent;
               }
 
-              .modal-thumbnail-row {
+              .modal-thumbnail-section::-webkit-scrollbar {
+                width: 5px;
+              }
+
+              .modal-thumbnail-section::-webkit-scrollbar-thumb {
+                background: rgba(196, 56, 108, 0.35);
+                border-radius: 999px;
+              }
+
+              .modal-thumbnail-grid {
                 display: grid;
-                grid-template-columns: repeat(7, 1fr);
-                gap: 6px;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 5px;
                 width: 100%;
                 box-sizing: border-box;
-                justify-items: start;
+                align-items: start;
               }
 
-              .modal-thumbnail-row-divider {
-                width: 100%;
-                height: 1px;
-                background: var(--border);
-                margin: 5px 0;
-                opacity: 0.55;
+              .modal-thumb-card:hover {
+                border-color: rgba(196, 56, 108, 0.55) !important;
+                transform: translateY(-1px);
               }
 
-              .modal-thumb-btn {
-                width: 100%;
-                aspect-ratio: 1 / 1;
-                border-radius: 8px;
-                overflow: hidden;
-                padding: 0;
-                cursor: pointer;
-                border: 1.5px solid var(--border);
-                background: transparent;
-                opacity: 0.88;
-                box-sizing: border-box;
-                transition: all 0.16s ease;
+              @media (min-width: 340px) {
+                .modal-thumbnail-section {
+                  height: 184px;
+                }
+                .modal-thumbnail-grid {
+                  grid-template-columns: repeat(5, minmax(0, 1fr));
+                  gap: 6px;
+                }
               }
 
-              .modal-thumb-btn.is-active {
-                border-color: var(--accent, #C4386C);
-                border-width: 2px;
-                box-shadow: 0 2px 10px rgba(196, 56, 108, 0.42);
-                transform: scale(1.04);
-                opacity: 1;
+              @media (min-width: 480px) {
+                .modal-thumbnail-section {
+                  height: 204px;
+                }
+                .modal-thumbnail-grid {
+                  grid-template-columns: repeat(5, minmax(0, 1fr));
+                  gap: 7px;
+                }
               }
 
-              .modal-thumb-btn:hover {
-                opacity: 1;
-                transform: scale(1.02);
+              @media (min-width: 640px) {
+                .product-image-modal-card {
+                  max-width: 540px;
+                }
+                .modal-thumbnail-section {
+                  height: 212px;
+                }
+                .modal-thumbnail-grid {
+                  grid-template-columns: repeat(6, minmax(0, 1fr));
+                  gap: 8px;
+                }
+              }
+
+              @media (min-width: 1024px) {
+                .product-image-modal-card {
+                  max-width: 600px;
+                }
+                .modal-thumbnail-section {
+                  height: 218px;
+                }
+                .modal-thumbnail-grid {
+                  grid-template-columns: repeat(7, minmax(0, 1fr));
+                  gap: 8px;
+                }
               }
 
               /* Footer Row: View Details (left) and Back (right) */
@@ -735,7 +823,6 @@ const ProductImageModal = ({
                   padding: 20px;
                 }
                 .product-image-modal-card {
-                  max-width: 460px;
                   margin: auto;
                 }
                 .product-image-modal-stage.is-square-stage {
