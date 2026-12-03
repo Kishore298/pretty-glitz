@@ -1,0 +1,441 @@
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const PaymentTransaction = require('../models/PaymentTransaction');
+const Order = require('../models/Order');
+const razorpayService = require('../services/razorpayService');
+const { resolveAuthoritativeCart, finalizePaidOrder } = require('../services/orderFulfillmentService');
+
+const extractUserId = (req) => {
+  if (req.user && req.user.userId) return req.user.userId;
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    try {
+      const token = authHeader.split(' ')[1];
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded && decoded.userId) return decoded.userId;
+    } catch {
+      // ignore invalid/expired token
+    }
+  }
+  return null;
+};
+
+/**
+ * GET /api/payments/config
+ * Safe public payment configuration for checkout frontend.
+ */
+const getPaymentConfig = (req, res) => {
+  const razorpayReady = razorpayService.isRazorpayConfigured();
+  const testAllowed = razorpayService.isTestPaymentModeAllowed();
+
+  return res.status(200).json({
+    enabled: razorpayReady || testAllowed,
+    mode: razorpayReady ? 'razorpay' : testAllowed ? 'test' : 'unavailable',
+    keyId: razorpayReady ? razorpayService.getKeyId() : null,
+    currency: 'INR',
+  });
+};
+
+/**
+ * POST /api/payments/create-order
+ * Validates shipping fields, verifies stock & computes authoritative price from MongoDB,
+ * creates a PaymentTransaction + Razorpay Gateway Order BEFORE collecting payment.
+ */
+const createPaymentOrder = async (req, res) => {
+  try {
+    const { customer, items, idempotencyKey } = req.body;
+
+    if (!customer || !customer.name?.trim() || !customer.mobile?.trim() || !customer.address?.trim()) {
+      return res.status(400).json({ message: 'Full name, mobile number, and delivery address are required.' });
+    }
+
+    const cleanMobile = String(customer.mobile).replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit Indian mobile number.' });
+    }
+
+    if (!customer.pincode || !/^\d{6}$/.test(String(customer.pincode).trim())) {
+      return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
+    }
+
+    const razorpayReady = razorpayService.isRazorpayConfigured();
+    const testAllowed = razorpayService.isTestPaymentModeAllowed();
+    if (!razorpayReady && !testAllowed) {
+      return res.status(503).json({
+        message: 'Online payments are currently being configured. Please check back shortly.',
+      });
+    }
+
+    // Check idempotency for duplicate clicks if same key already paid or still open
+    if (idempotencyKey) {
+      const existingTx = await PaymentTransaction.findOne({ idempotencyKey }).sort({ createdAt: -1 });
+      if (existingTx && existingTx.status === 'PAID' && existingTx.orderId) {
+        const existingOrder = await Order.findOne({ orderId: existingTx.orderId });
+        return res.status(200).json({
+          success: true,
+          alreadyPaid: true,
+          orderId: existingTx.orderId,
+          order: existingOrder,
+        });
+      }
+    }
+
+    // Authoritative server-side stock & price calculation (never trusts client amounts)
+    const authoritative = await resolveAuthoritativeCart(items);
+    const userId = extractUserId(req);
+    const receiptId = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+    const customerSnapshot = {
+      name: customer.name.trim(),
+      mobile: cleanMobile,
+      address: customer.address.trim(),
+      city: (customer.city || '').trim(),
+      state: (customer.state || '').trim(),
+      pincode: String(customer.pincode).trim(),
+      notes: (customer.notes || '').trim(),
+    };
+
+    let gatewayOrderId;
+    let gatewayMode;
+
+    if (razorpayReady) {
+      const rzpOrder = await razorpayService.createGatewayOrder({
+        amountPaise: authoritative.amountPaise,
+        currency: 'INR',
+        receipt: receiptId,
+        notes: {
+          customerName: customerSnapshot.name,
+          customerMobile: cleanMobile,
+          itemCount: String(authoritative.items.length),
+        },
+      });
+      gatewayOrderId = rzpOrder.id;
+      gatewayMode = 'RAZORPAY';
+    } else {
+      gatewayOrderId = `order_test_${crypto.randomBytes(6).toString('hex')}`;
+      gatewayMode = 'RAZORPAY_TEST';
+    }
+
+    const txDoc = await PaymentTransaction.create({
+      receiptId,
+      idempotencyKey: idempotencyKey || undefined,
+      gateway: gatewayMode,
+      razorpayOrderId: gatewayOrderId,
+      userId: userId || null,
+      customer: customerSnapshot,
+      items: authoritative.items,
+      amountRupees: authoritative.totalAmountRupees,
+      amountPaise: authoritative.amountPaise,
+      currency: 'INR',
+      status: 'CREATED',
+    });
+
+    return res.status(201).json({
+      success: true,
+      mode: gatewayMode === 'RAZORPAY' ? 'razorpay' : 'test',
+      paymentSessionId: txDoc._id,
+      receiptId: txDoc.receiptId,
+      razorpayOrderId: gatewayOrderId,
+      keyId: razorpayReady ? razorpayService.getKeyId() : null,
+      amount: authoritative.amountPaise,
+      amountRupees: authoritative.totalAmountRupees,
+      currency: 'INR',
+      prefill: {
+        name: customerSnapshot.name,
+        contact: `+91${cleanMobile}`,
+      },
+    });
+  } catch (err) {
+    console.error('[Payment] createPaymentOrder error:', err.message);
+    return res.status(400).json({ message: err.message || 'Unable to initialize payment session.' });
+  }
+};
+
+/**
+ * POST /api/payments/verify
+ * Verifies Razorpay signature + gateway payment capture state + amount,
+ * then atomically places the Confirmed Order and triggers Admin + Customer alerts.
+ */
+const verifyPaymentAndCreateOrder = async (req, res) => {
+  try {
+    const {
+      paymentSessionId,
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      simulateSuccess,
+    } = req.body;
+
+    if (!paymentSessionId && !razorpay_order_id) {
+      return res.status(400).json({ message: 'Payment session or gateway order reference is required.' });
+    }
+
+    const txDoc = paymentSessionId
+      ? await PaymentTransaction.findById(paymentSessionId)
+      : await PaymentTransaction.findOne({ razorpayOrderId: razorpay_order_id });
+
+    if (!txDoc) {
+      return res.status(404).json({ message: 'Payment session not found.' });
+    }
+
+    // Already paid? Return existing order idempotently
+    if (txDoc.status === 'PAID' && txDoc.orderId) {
+      const existingOrder = await Order.findOne({ orderId: txDoc.orderId });
+      return res.status(200).json({
+        success: true,
+        alreadyProcessed: true,
+        orderId: txDoc.orderId,
+        order: existingOrder,
+        paymentId: txDoc.razorpayPaymentId,
+      });
+    }
+
+    if (txDoc.gateway === 'RAZORPAY_TEST') {
+      if (!razorpayService.isTestPaymentModeAllowed()) {
+        return res.status(403).json({ message: 'Test payment verification is disabled in live mode.' });
+      }
+      if (simulateSuccess === false) {
+        await PaymentTransaction.findByIdAndUpdate(txDoc._id, {
+          $set: { status: 'FAILED', failureReason: 'Simulated payment declined by tester.' },
+        });
+        return res.status(400).json({ message: 'Simulated payment failed. Order was not placed.' });
+      }
+
+      const testPayId = razorpay_payment_id || `pay_test_${crypto.randomBytes(6).toString('hex')}`;
+      const result = await finalizePaidOrder({
+        paymentTxId: txDoc._id,
+        razorpayOrderId: txDoc.razorpayOrderId,
+        razorpayPaymentId: testPayId,
+        razorpaySignature: 'test_verified_signature',
+        verifiedVia: 'TEST_MODE',
+      });
+
+      return res.status(200).json({
+        success: true,
+        orderId: result.order.orderId,
+        paymentId: testPayId,
+        amountPaid: result.order.totalAmount,
+        order: result.order,
+      });
+    }
+
+    // 1. Verify mandatory Razorpay Checkout params
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ message: 'Incomplete payment verification credentials.' });
+    }
+
+    if (razorpay_order_id !== txDoc.razorpayOrderId) {
+      return res.status(400).json({ message: 'Payment order mismatch detected.' });
+    }
+
+    // 2. Cryptographic HMAC-SHA256 verification
+    const isSigValid = razorpayService.verifyCheckoutSignature({
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+    });
+
+    if (!isSigValid) {
+      await PaymentTransaction.findByIdAndUpdate(txDoc._id, {
+        $set: { status: 'FAILED', failureReason: 'Invalid Razorpay HMAC signature' },
+      });
+      return res.status(400).json({ message: 'Payment signature verification failed. Please contact support if money was debited.' });
+    }
+
+    // 3. Authoritative server-to-server check with Razorpay Payments API
+    const gatewayPayment = await razorpayService.fetchGatewayPayment(razorpay_payment_id);
+
+    if (gatewayPayment.order_id && gatewayPayment.order_id !== txDoc.razorpayOrderId) {
+      return res.status(400).json({ message: 'Payment belongs to a different order reference.' });
+    }
+    if (Number(gatewayPayment.amount) !== Number(txDoc.amountPaise) || gatewayPayment.currency !== 'INR') {
+      return res.status(400).json({ message: 'Payment amount mismatch detected.' });
+    }
+
+    let finalGatewayPayment = gatewayPayment;
+    if (gatewayPayment.status === 'authorized') {
+      finalGatewayPayment = await razorpayService.captureGatewayPayment(
+        razorpay_payment_id,
+        txDoc.amountPaise,
+        'INR'
+      );
+    }
+
+    if (finalGatewayPayment.status !== 'captured') {
+      await PaymentTransaction.findByIdAndUpdate(txDoc._id, {
+        $set: {
+          status: 'FAILED',
+          razorpayPaymentId: razorpay_payment_id,
+          failureReason: `Gateway payment status is "${finalGatewayPayment.status}"`,
+          gatewayPayload: finalGatewayPayment,
+        },
+      });
+      return res.status(400).json({
+        message: `Payment was not completed (Status: ${finalGatewayPayment.status}). Order has not been placed.`,
+      });
+    }
+
+    // 4. Atomically deduct stock, create Order, send Admin Panel + Admin WhatsApp Template Alert + Customer Confirmation
+    const result = await finalizePaidOrder({
+      paymentTxId: txDoc._id,
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+      verifiedVia: 'CHECKOUT_VERIFY',
+      gatewayPayload: finalGatewayPayment,
+    });
+
+    return res.status(200).json({
+      success: true,
+      alreadyProcessed: result.alreadyProcessed,
+      orderId: result.order.orderId,
+      paymentId: razorpay_payment_id,
+      amountPaid: result.order.totalAmount,
+      order: result.order,
+    });
+  } catch (err) {
+    console.error('[Payment] verifyPaymentAndCreateOrder error:', err.message);
+    return res.status(err.statusCode || 500).json({
+      message: err.message || 'Payment verification failed.',
+    });
+  }
+};
+
+/**
+ * POST /api/payments/mark-failed
+ * Records payment cancellation or gateway failure cleanly without creating any Order.
+ */
+const markPaymentFailed = async (req, res) => {
+  try {
+    const { paymentSessionId, reason } = req.body;
+    if (!paymentSessionId) {
+      return res.status(400).json({ message: 'paymentSessionId is required.' });
+    }
+
+    await PaymentTransaction.findOneAndUpdate(
+      { _id: paymentSessionId, status: 'CREATED' },
+      { $set: { status: 'FAILED', failureReason: String(reason || 'Payment cancelled or failed').slice(0, 300) } }
+    );
+
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ message: 'Could not update failed payment status.' });
+  }
+};
+
+/**
+ * GET /api/payments/status/:paymentSessionId
+ * Allows frontend to reconcile/recover order state if customer network drops after paying
+ * while Razorpay webhook completed fulfillment in the background.
+ */
+const getPaymentSessionStatus = async (req, res) => {
+  try {
+    const { paymentSessionId } = req.params;
+    const txDoc = await PaymentTransaction.findById(paymentSessionId).lean();
+    if (!txDoc) {
+      return res.status(404).json({ message: 'Payment session not found.' });
+    }
+
+    let order = null;
+    if (txDoc.status === 'PAID' && txDoc.orderId) {
+      order = await Order.findOne({ orderId: txDoc.orderId }).lean();
+    }
+
+    return res.status(200).json({
+      success: true,
+      status: txDoc.status,
+      orderId: txDoc.orderId || null,
+      paymentId: txDoc.razorpayPaymentId || null,
+      amountPaid: txDoc.amountRupees,
+      failureReason: txDoc.failureReason || null,
+      refundId: txDoc.refundId || null,
+      order,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: 'Failed to retrieve payment session status.' });
+  }
+};
+
+/**
+ * POST /api/payments/webhook
+ * Razorpay Server-to-Server Webhook handler for real-world resiliency
+ * (handles user closing tab after UPI PIN / mobile drop / delayed bank confirmation).
+ */
+const handleRazorpayWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-razorpay-signature'];
+    const rawBody = req.rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
+
+    if (!razorpayService.verifyWebhookSignature(rawBody, signature)) {
+      console.warn('[Webhook] Invalid Razorpay webhook signature rejected.');
+      return res.status(400).json({ message: 'Invalid webhook signature.' });
+    }
+
+    const eventPayload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const event = eventPayload?.event;
+
+    if (event === 'payment.captured' || event === 'order.paid') {
+      const paymentEntity = eventPayload?.payload?.payment?.entity;
+      const orderEntity = eventPayload?.payload?.order?.entity;
+      const razorpayOrderId = paymentEntity?.order_id || orderEntity?.id;
+      const razorpayPaymentId = paymentEntity?.id;
+
+      if (!razorpayOrderId || !razorpayPaymentId) {
+        return res.status(200).json({ received: true, ignored: 'missing_ids' });
+      }
+
+      const txDoc = await PaymentTransaction.findOne({ razorpayOrderId });
+      if (!txDoc) {
+        return res.status(200).json({ received: true, ignored: 'tx_not_found' });
+      }
+
+      if (paymentEntity?.amount && Number(paymentEntity.amount) !== Number(txDoc.amountPaise)) {
+        console.error('[Webhook] Amount mismatch on webhook for order:', razorpayOrderId);
+        return res.status(200).json({ received: true, ignored: 'amount_mismatch' });
+      }
+
+      await finalizePaidOrder({
+        paymentTxId: txDoc._id,
+        razorpayOrderId,
+        razorpayPaymentId,
+        verifiedVia: 'WEBHOOK',
+        gatewayPayload: paymentEntity || eventPayload,
+      });
+
+      return res.status(200).json({ received: true, processed: true });
+    }
+
+    if (event === 'payment.failed') {
+      const paymentEntity = eventPayload?.payload?.payment?.entity;
+      const razorpayOrderId = paymentEntity?.order_id;
+      if (razorpayOrderId) {
+        await PaymentTransaction.findOneAndUpdate(
+          { razorpayOrderId, status: { $in: ['CREATED'] } },
+          {
+            $set: {
+              status: 'FAILED',
+              razorpayPaymentId: paymentEntity?.id || null,
+              failureReason: paymentEntity?.error_description || 'Payment failed at gateway',
+              gatewayPayload: paymentEntity,
+            },
+          }
+        );
+      }
+      return res.status(200).json({ received: true });
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    console.error('[Webhook] Processing error:', err.message);
+    return res.status(500).json({ message: 'Webhook handler error' });
+  }
+};
+
+module.exports = {
+  getPaymentConfig,
+  createPaymentOrder,
+  verifyPaymentAndCreateOrder,
+  markPaymentFailed,
+  getPaymentSessionStatus,
+  handleRazorpayWebhook,
+};

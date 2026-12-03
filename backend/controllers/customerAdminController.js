@@ -43,15 +43,19 @@ const getCustomers = async (req, res) => {
 
     // Aggregate orders
     orders.forEach((ord) => {
-      const rawPhone = ord.customerPhone || ord.shippingAddress?.phone || '';
+      const rawPhone = ord.customer?.mobile || ord.customerPhone || ord.shippingAddress?.phone || '';
       const cleanPhone = String(rawPhone).replace(/\D/g, '').slice(-10);
       if (!cleanPhone) return;
+
+      const ordCustomerName = ord.customer?.name || ord.customerName || ord.shippingAddress?.fullName || '';
+      const ordCity = ord.customer?.city || ord.customerCity || ord.shippingAddress?.city || '';
+      const ordAddress = ord.customer?.address || ord.customerAddress || ord.shippingAddress?.streetAddress || '';
 
       let cust = customerMap.get(cleanPhone);
       if (!cust) {
         cust = {
           id: ord.userId || null,
-          name: ord.customerName || ord.shippingAddress?.fullName || 'Guest Customer',
+          name: ordCustomerName || 'Guest Customer',
           phone: cleanPhone,
           isRegistered: false,
           registeredAt: null,
@@ -68,8 +72,8 @@ const getCustomers = async (req, res) => {
       }
 
       // Update name if customer has a more specific name on order
-      if (ord.customerName && (cust.name === 'Customer' || cust.name === 'Guest Customer')) {
-        cust.name = ord.customerName;
+      if (ordCustomerName && (cust.name === 'Customer' || cust.name === 'Guest Customer')) {
+        cust.name = ordCustomerName;
       }
 
       cust.totalOrders += 1;
@@ -90,11 +94,11 @@ const getCustomers = async (req, res) => {
       }
 
       // Latest address & city
-      if (!cust.city && (ord.customerCity || ord.shippingAddress?.city)) {
-        cust.city = ord.customerCity || ord.shippingAddress?.city;
+      if (!cust.city && ordCity) {
+        cust.city = ordCity;
       }
-      if (!cust.address && (ord.customerAddress || ord.shippingAddress?.streetAddress)) {
-        cust.address = ord.customerAddress || ord.shippingAddress?.streetAddress;
+      if (!cust.address && ordAddress) {
+        cust.address = ordAddress;
       }
     });
 
@@ -169,6 +173,9 @@ const getCustomerOrders = async (req, res) => {
 
     const orders = await Order.find({
       $or: [
+        { 'customer.mobile': cleanPhone },
+        { 'customer.mobile': `+91${cleanPhone}` },
+        { 'customer.mobile': `91${cleanPhone}` },
         { customerPhone: cleanPhone },
         { customerPhone: `+91${cleanPhone}` },
         { 'shippingAddress.phone': cleanPhone },

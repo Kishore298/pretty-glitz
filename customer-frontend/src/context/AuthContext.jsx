@@ -7,7 +7,7 @@ export const AuthContext = createContext();
 /**
  * AuthProvider
  *
- * Manages customer mobile WhatsApp OTP authentication (WhatsApp Cloud API / 1234 test bypass).
+ * Manages customer mobile WhatsApp OTP authentication (6-digit WhatsApp Cloud API OTP / 123456 test login).
  * Admin authentication is completely separate (/api/admin/auth) and unaffected.
  */
 export const AuthProvider = ({ children }) => {
@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message: 'Invalid response from server' };
     } catch (err) {
-      const message = err.response?.data?.message || 'Verification failed. Use 1234 or verify your OTP.';
+      const message = err.response?.data?.message || 'Verification failed. Enter your 6-digit OTP or temporary test code 123456.';
       return { success: false, message };
     }
   }, [_persistSession]);

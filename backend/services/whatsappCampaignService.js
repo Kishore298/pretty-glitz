@@ -1,4 +1,5 @@
 const https = require('https');
+const { normalizeWhatsAppPhone, buildTemplatePayload } = require('./whatsappService');
 
 /**
  * WhatsApp Campaign Service
@@ -6,21 +7,31 @@ const https = require('https');
  * - WHATSAPP_ACCESS_TOKEN
  * - WHATSAPP_PHONE_NUMBER_ID
  * - WHATSAPP_API_VERSION (default: v21.0)
+ * - WHATSAPP_CAMPAIGN_TEMPLATE_NAME (optional Meta marketing template)
  *
  * If not configured, gracefully logs simulated dispatches without crashing.
  */
-const sendWhatsAppMessage = async ({ to, message, imageUrl }) => {
+const sendWhatsAppMessage = async ({ to, message, imageUrl, templateName }) => {
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const apiVersion = process.env.WHATSAPP_API_VERSION || 'v21.0';
 
-  // Sanitize phone number to standard international format (digits only, e.g. 919876543210)
-  const cleanPhone = (to || '').replace(/\D/g, '');
+  // Sanitize phone number to E.164 international digits (defaults 10-digit Indian numbers to 91...)
+  const cleanPhone = normalizeWhatsAppPhone(to);
+  const chosenTemplate = (templateName || process.env.WHATSAPP_CAMPAIGN_TEMPLATE_NAME || '').trim();
 
   if (token && phoneId && cleanPhone) {
     return new Promise((resolve) => {
       let payload;
-      if (imageUrl && imageUrl.trim()) {
+      if (chosenTemplate) {
+        payload = JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: cleanPhone,
+          type: 'template',
+          template: buildTemplatePayload(chosenTemplate, [message]),
+        });
+      } else if (imageUrl && imageUrl.trim()) {
         payload = JSON.stringify({
           messaging_product: 'whatsapp',
           recipient_type: 'individual',

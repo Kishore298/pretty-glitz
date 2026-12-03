@@ -11,8 +11,14 @@ const connectDB = require('./config/db');
 const app = express();
 const server = http.createServer(app);
 
-// Middleware
-app.use(express.json());
+// Middleware (preserve rawBody buffer for cryptographic payment webhook verification)
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.text({ type: ['text/plain', 'application/json'] }));
 app.use(cors());
 app.use(helmet());
@@ -39,6 +45,7 @@ app.use('/api/cart',          require('./routes/cartRoutes'));
 app.use('/api/wishlist',      require('./routes/wishlistRoutes'));
 app.use('/api/analytics',     require('./routes/analyticsRoutes'));
 app.use('/api/orders',        require('./routes/orderRoutes'));
+app.use('/api/payments',      require('./routes/paymentRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/subscribers',   require('./routes/subscriberRoutes'));
 app.use('/api/campaigns',     require('./routes/campaignRoutes'));

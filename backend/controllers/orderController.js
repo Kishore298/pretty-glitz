@@ -6,6 +6,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
 const { sendPushToAllAdmins } = require('../services/pushService');
 const { sendFcmToCustomer } = require('../services/firebaseService');
+const { emitToAdmin } = require('../config/socket');
 const whatsappService = require('../services/whatsappService');
 const jwt = require('jsonwebtoken');
 
@@ -25,458 +26,12 @@ const extractUserId = (req) => {
   return null;
 };
 
-// Generates cryptographically secure unique Order ID with collision retries
-const generateOrderId = async () => {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const hex = crypto.randomBytes(3).toString('hex').toUpperCase();
-    const id = `PG-${hex}-${Date.now().toString().slice(-4)}`;
-    const exists = await Order.findOne({ orderId: id });
-    if (!exists) return id;
-  }
-  // Ultimate collision fallback
-  return `PG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-};
-
-// ─── POST /api/orders (Customer creates new order request) ────────────────────
+// ─── POST /api/orders (Direct unpaid order placement disabled) ────────────────
 const createOrder = async (req, res) => {
-  let session = null;
-  let useTransaction = false;
-
-  try {
-    const { customer, items, totalAmount, idempotencyKey } = req.body;
-
-    if (!customer || !customer.name || !customer.mobile || !customer.address) {
-      return res.status(400).json({ message: 'Customer name, mobile, and delivery address are required.' });
-    }
-
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ message: 'Order must contain at least one item.' });
-    }
-
-    // Server-side Idempotency check: prevent duplicate orders from rapid repeated clicks
-    if (idempotencyKey) {
-      const existing = await Order.findOne({ idempotencyKey });
-      if (existing) {
-        return res.status(200).json({
-          success: true,
-          orderId: existing.orderId,
-          order: existing,
-          isDuplicate: true,
-        });
-      }
-    }
-
-    const userId = extractUserId(req);
-    const orderId = await generateOrderId();
-
-    // Map clean line items including color and size variation references
-    const cleanItems = items.map((item) => ({
-      product: item.productId || item.product?._id || item.product || null,
-      name: item.name || item.product?.name || 'Handcrafted Jewellery',
-      price: Number(item.price || item.product?.price || 0),
-      quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
-      colorVariantId: item.colorVariantId || null,
-      colorName: item.colorName || null,
-      sizeVariantId: item.sizeVariantId || null,
-      size: item.size || null,
-      pieceCount: item.pieceCount || null,
-      image: item.image || item.product?.images?.[0]?.url || '',
-      variantKey: item.variantKey || '',
-    }));
-
-    const calculatedTotal = cleanItems.reduce((acc, curr) => acc + curr.price * curr.quantity, 0);
-    const finalAmount = Number(totalAmount) || calculatedTotal;
-
-    // Start database session for atomic multi-item transaction
-    try {
-      session = await mongoose.startSession();
-      session.startTransaction();
-      useTransaction = true;
-    } catch {
-      session = null;
-      useTransaction = false;
-    }
-
-    const deductedItemsLog = [];
-
-    // 1. Transactional Inventory Reservation & Dynamic Stock Validation (Scenario A & B)
-    try {
-      for (const item of cleanItems) {
-        if (!item.product) {
-          throw new Error(`Invalid item in cart: missing product reference.`);
-        }
-
-        const prodDoc = await Product.findById(item.product).session(useTransaction && session ? session : null);
-        if (!prodDoc || prodDoc.isActive === false) {
-          throw new Error(`"${item.name}" is no longer available.`);
-        }
-        if (prodDoc.inStock === false) {
-          throw new Error(`"${item.name}" is currently out of stock.`);
-        }
-
-        if (item.colorVariantId && item.sizeVariantId) {
-          // Color + Size variant
-          const colorVar = prodDoc.colorVariants?.id?.(item.colorVariantId) ||
-            prodDoc.colorVariants?.find((c) => c._id?.toString() === item.colorVariantId.toString());
-          if (!colorVar) {
-            throw new Error(`Colour variant is no longer available for ${item.name}.`);
-          }
-          if (colorVar.inStock === false) {
-            throw new Error(`Colour "${colorVar.colorName}" for ${item.name} is currently out of stock.`);
-          }
-
-          const sizeVar = colorVar.sizes?.id?.(item.sizeVariantId) ||
-            colorVar.sizes?.find((s) => s._id?.toString() === item.sizeVariantId.toString() || s.size === item.size);
-          if (!sizeVar) {
-            throw new Error(`Size "${item.size || 'N/A'}" is no longer available for ${item.name}.`);
-          }
-          if (sizeVar.inStock === false) {
-            throw new Error(`Size "${sizeVar.size}" (${colorVar.colorName}) is currently out of stock.`);
-          }
-
-          // Scenario A: Tracked numeric stock
-          if (typeof sizeVar.stockCount === 'number') {
-            if (sizeVar.stockCount < item.quantity) {
-              throw new Error(
-                `Insufficient stock for ${item.name} (${colorVar.colorName} - Size ${sizeVar.size}). Only ${sizeVar.stockCount} available.`
-              );
-            }
-
-            // Atomic decrement with nested $elemMatch guard
-            const stockQuery = {
-              _id: item.product,
-              colorVariants: {
-                $elemMatch: {
-                  _id: item.colorVariantId,
-                  inStock: true,
-                  sizes: {
-                    $elemMatch: {
-                      _id: item.sizeVariantId,
-                      inStock: true,
-                      stockCount: { $gte: item.quantity },
-                    },
-                  },
-                },
-              },
-            };
-
-            const stockUpdate = {
-              $inc: {
-                'colorVariants.$[c].sizes.$[s].stockCount': -item.quantity,
-                stockVersion: 1,
-              },
-            };
-
-            const options = {
-              arrayFilters: [
-                { 'c._id': item.colorVariantId },
-                { 's._id': item.sizeVariantId },
-              ],
-            };
-            if (useTransaction && session) options.session = session;
-
-            const updateRes = await Product.updateOne(stockQuery, stockUpdate, options);
-            if (updateRes.modifiedCount === 0) {
-              throw new Error(
-                `Unable to reserve stock for ${item.name} (${item.colorName || colorVar.colorName} - Size ${item.size || sizeVar.size}). Item has just sold out.`
-              );
-            }
-
-            try {
-              const auditLog = new InventoryLog({
-                productId: item.product,
-                productName: item.name,
-                category: 'Designer Glass Bangles',
-                variantType: 'COLOR_SIZE',
-                colorVariantId: item.colorVariantId,
-                sizeVariantId: item.sizeVariantId,
-                colorName: item.colorName || colorVar.colorName,
-                size: item.size || sizeVar.size,
-                previousStock: sizeVar.stockCount,
-                updatedStock: sizeVar.stockCount - item.quantity,
-                quantityChanged: -item.quantity,
-                operation: 'ORDER_DEDUCTION',
-                source: 'ORDER_DEDUCTION',
-                reason: `Order #${orderId} purchase`,
-                referenceId: orderId,
-                adminUsername: 'System',
-              });
-              await auditLog.save(useTransaction && session ? { session } : {});
-            } catch (logErr) {
-              console.warn('[Orders] Audit log error during deduction:', logErr.message);
-            }
-
-            deductedItemsLog.push({
-              type: 'colorVariant',
-              productId: item.product,
-              colorVariantId: item.colorVariantId,
-              sizeVariantId: item.sizeVariantId,
-              quantity: item.quantity,
-            });
-          }
-          // Scenario B: Untracked stock on variant - allowed freely since inStock is true
-        } else if (item.size && Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0) {
-          // Top-level Bangles size (Wedding Bangles, Antique Bangles, Valaikaappu Bangles)
-          const matchedSize = prodDoc.sizes.find((s) => s.size === item.size || s._id?.toString() === item.sizeVariantId?.toString());
-          if (!matchedSize) {
-            throw new Error(`Size "${item.size}" is no longer available for ${item.name}.`);
-          }
-          if (matchedSize.inStock === false) {
-            throw new Error(`Size "${item.size}" of ${item.name} is currently out of stock.`);
-          }
-
-          // Scenario A: Tracked numeric stock
-          if (typeof matchedSize.stockCount === 'number') {
-            if (matchedSize.stockCount < item.quantity) {
-              throw new Error(
-                `Insufficient stock for ${item.name} (Size ${item.size}). Only ${matchedSize.stockCount} available.`
-              );
-            }
-
-            const stockQuery = {
-              _id: item.product,
-              sizes: {
-                $elemMatch: {
-                  size: matchedSize.size,
-                  inStock: true,
-                  stockCount: { $gte: item.quantity },
-                },
-              },
-            };
-            const stockUpdate = {
-              $inc: {
-                'sizes.$[s].stockCount': -item.quantity,
-                stockVersion: 1,
-              },
-            };
-            const options = {
-              arrayFilters: [{ 's.size': matchedSize.size }],
-            };
-            if (useTransaction && session) options.session = session;
-
-            const updateRes = await Product.updateOne(stockQuery, stockUpdate, options);
-            if (updateRes.modifiedCount === 0) {
-              throw new Error(
-                `Unable to reserve stock for ${item.name} (Size ${item.size}). Item has just sold out.`
-              );
-            }
-
-            try {
-              const auditLog = new InventoryLog({
-                productId: item.product,
-                productName: item.name,
-                category: prodDoc.category || 'Bangles',
-                variantType: 'SIZE',
-                size: item.size,
-                previousStock: matchedSize.stockCount,
-                updatedStock: matchedSize.stockCount - item.quantity,
-                quantityChanged: -item.quantity,
-                operation: 'ORDER_DEDUCTION',
-                source: 'ORDER_DEDUCTION',
-                reason: `Order #${orderId} purchase`,
-                referenceId: orderId,
-                adminUsername: 'System',
-              });
-              await auditLog.save(useTransaction && session ? { session } : {});
-            } catch (logErr) {
-              console.warn('[Orders] Audit log error during size deduction:', logErr.message);
-            }
-
-            deductedItemsLog.push({
-              type: 'sizeStock',
-              productId: item.product,
-              size: matchedSize.size,
-              quantity: item.quantity,
-            });
-          }
-          // Scenario B: Untracked stock on size - allowed freely since inStock is true
-        } else {
-          // Standard / legacy product
-          if (typeof prodDoc.inStockCount === 'number') {
-            // Scenario A: Tracked numeric stock
-            if (prodDoc.inStockCount < item.quantity) {
-              throw new Error(`Insufficient stock for ${item.name}. Only ${prodDoc.inStockCount} available.`);
-            }
-
-            const stockQuery = {
-              _id: item.product,
-              inStock: true,
-              inStockCount: { $gte: item.quantity },
-            };
-            const stockUpdate = {
-              $inc: {
-                inStockCount: -item.quantity,
-                stockVersion: 1,
-              },
-            };
-            const options = useTransaction && session ? { session } : {};
-            const updateRes = await Product.updateOne(stockQuery, stockUpdate, options);
-            if (updateRes.modifiedCount === 0) {
-              throw new Error(`Insufficient stock for ${item.name}. Item has just sold out.`);
-            }
-
-            try {
-              const auditLog = new InventoryLog({
-                productId: item.product,
-                productName: item.name,
-                category: prodDoc.category || 'Jewellery',
-                variantType: 'SIMPLE',
-                previousStock: prodDoc.inStockCount,
-                updatedStock: prodDoc.inStockCount - item.quantity,
-                quantityChanged: -item.quantity,
-                operation: 'ORDER_DEDUCTION',
-                source: 'ORDER_DEDUCTION',
-                reason: `Order #${orderId} purchase`,
-                referenceId: orderId,
-                adminUsername: 'System',
-              });
-              await auditLog.save(useTransaction && session ? { session } : {});
-            } catch (logErr) {
-              console.warn('[Orders] Audit log error during simple deduction:', logErr.message);
-            }
-
-            deductedItemsLog.push({
-              type: 'standard',
-              productId: item.product,
-              quantity: item.quantity,
-            });
-          }
-          // Scenario B: Untracked stock - allowed freely since inStock is true
-        }
-      }
-
-      // 2. Persist Order in MongoDB (Status: PENDING_WHATSAPP)
-      const orderPayload = {
-        orderId,
-        idempotencyKey: idempotencyKey || undefined,
-        userId: userId || null,
-        customer: {
-          name: customer.name.trim(),
-          mobile: customer.mobile.trim(),
-          address: customer.address.trim(),
-          city: (customer.city || '').trim(),
-          pincode: (customer.pincode || '').trim(),
-          notes: (customer.notes || '').trim(),
-        },
-        items: cleanItems,
-        totalAmount: finalAmount,
-        status: 'PENDING_WHATSAPP',
-        stockDeducted: deductedItemsLog.length > 0,
-        stockRestored: false,
-      };
-
-      let createdOrder;
-      if (useTransaction && session) {
-        const [created] = await Order.create([orderPayload], { session });
-        createdOrder = created;
-        await session.commitTransaction();
-      } else {
-        createdOrder = await Order.create(orderPayload);
-      }
-
-      // 3. Post-Persistence Actions (Only executed AFTER confirmed database write)
-      // Auto-check and mark out-of-stock if quantities hit 0
-      try {
-        const uniqueProductIds = [...new Set(deductedItemsLog.map((d) => d.productId?.toString()).filter(Boolean))];
-        for (const pid of uniqueProductIds) {
-          await checkAndUpdateOutOfStock(pid);
-        }
-      } catch (stockErr) {
-        console.warn('[Orders] Out-of-stock check warning:', stockErr.message);
-      }
-
-      // a. Persistent MongoDB Notification for Admin Polling
-      try {
-        await Notification.create({
-          forRole: 'admin',
-          type: 'NEW_ORDER_REQUEST',
-          title: `New Order Request: ${createdOrder.orderId}`,
-          message: `${createdOrder.customer.name} placed a ₹${createdOrder.totalAmount} order request (${createdOrder.items.length} items)`,
-          orderId: createdOrder.orderId,
-          data: {
-            orderId: createdOrder.orderId,
-            customerName: createdOrder.customer.name,
-            customerMobile: createdOrder.customer.mobile,
-            totalAmount: createdOrder.totalAmount,
-            itemsCount: createdOrder.items.length,
-          },
-          read: false,
-        });
-      } catch (notifErr) {
-        console.warn('[Orders] Could not persist order notification:', notifErr.message);
-      }
-
-      // c. Background Web Push to Admin Devices
-      try {
-        sendPushToAllAdmins({
-          title: `🛍️ New Order: ${createdOrder.orderId}`,
-          body: `${createdOrder.customer.name} • ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
-          icon: '/pretty-glitz-logo.png',
-          data: {
-            orderId: createdOrder.orderId,
-            url: `/orders?id=${createdOrder.orderId}`,
-          },
-        });
-      } catch (pushErr) {
-        console.warn('[Orders] Web push dispatch warning:', pushErr.message);
-      }
-
-      // d. Automatic WhatsApp Order Confirmation Notification (with support info)
-      try {
-        const waRes = await whatsappService.sendOrderConfirmation(createdOrder);
-        createdOrder.whatsappSentAt = new Date();
-        createdOrder.whatsappSendCount = 1;
-        createdOrder.whatsappDeliveryStatus = waRes.simulated ? 'SIMULATED' : 'SENT';
-        createdOrder.whatsappLastMessageId = waRes.messageId || null;
-        createdOrder.whatsappLastSentType = 'ORDER_CONFIRMATION';
-        await createdOrder.save();
-      } catch (waErr) {
-        console.warn('[Orders] Automatic WhatsApp confirmation dispatch warning:', waErr.message);
-      }
-
-      return res.status(201).json({
-        success: true,
-        orderId: createdOrder.orderId,
-        order: createdOrder,
-      });
-    } catch (innerErr) {
-      if (useTransaction && session) {
-        try {
-          await session.abortTransaction();
-        } catch {}
-      } else if (deductedItemsLog.length > 0) {
-        // Manual compensation rollback for standalone environments
-        for (const d of deductedItemsLog) {
-          if (d.type === 'colorVariant') {
-            await Product.updateOne(
-              { _id: d.productId },
-              { $inc: { 'colorVariants.$[c].sizes.$[s].stockCount': d.quantity } },
-              { arrayFilters: [{ 'c._id': d.colorVariantId }, { 's._id': d.sizeVariantId }] }
-            ).catch((revertErr) => console.error('[Orders] Rollback error:', revertErr));
-          } else if (d.type === 'sizeStock') {
-            await Product.updateOne(
-              { _id: d.productId },
-              { $inc: { 'sizes.$[s].stockCount': d.quantity } },
-              { arrayFilters: [{ 's.size': d.size }] }
-            ).catch((revertErr) => console.error('[Orders] Rollback error:', revertErr));
-          } else if (d.type === 'standard') {
-            await Product.updateOne(
-              { _id: d.productId },
-              { $inc: { inStockCount: d.quantity } }
-            ).catch((revertErr) => console.error('[Orders] Rollback error:', revertErr));
-          }
-        }
-      }
-      throw innerErr;
-    }
-  } catch (err) {
-    console.error('[Orders] createOrder error:', err.message);
-    return res.status(400).json({ message: err.message || 'Failed to create order request.' });
-  } finally {
-    if (session) {
-      session.endSession();
-    }
-  }
+  return res.status(403).json({
+    success: false,
+    message: 'Direct order placement is disabled. Orders are confirmed automatically after successful payment verification.',
+  });
 };
 
 // ─── GET /api/orders (Admin lists orders with filters & pagination) ────────────
@@ -514,9 +69,10 @@ const getOrders = async (req, res) => {
     const sortOption = {};
     sortOption[sortBy] = sortOrder === 'asc' ? 1 : -1;
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, allOrdersTotal] = await Promise.all([
       Order.find(query).sort(sortOption).skip(skip).limit(limitNum).lean(),
       Order.countDocuments(query),
+      Order.countDocuments({}),
     ]);
 
     // Aggregate status counts for dashboard tabs
@@ -529,9 +85,11 @@ const getOrders = async (req, res) => {
       },
     ]);
     const statusCounts = {
-      ALL: total,
+      ALL: allOrdersTotal,
+      PENDING: 0,
       PENDING_WHATSAPP: 0,
       CONFIRMED: 0,
+      PROCESSING: 0,
       DISPATCHED: 0,
       DELIVERED: 0,
       CANCELLED: 0,
@@ -542,14 +100,19 @@ const getOrders = async (req, res) => {
       }
     });
 
+    const totalPages = Math.ceil(total / limitNum) || 1;
+
     return res.status(200).json({
+      success: true,
       orders,
       statusCounts,
+      total,
+      totalPages,
       pagination: {
         total,
         page: pageNum,
         limit: limitNum,
-        totalPages: Math.ceil(total / limitNum) || 1,
+        totalPages,
       },
     });
   } catch (err) {

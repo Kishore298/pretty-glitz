@@ -15,6 +15,8 @@ import {
   Copy,
   ExternalLink,
   MessageCircle,
+  Send,
+  CreditCard,
 } from 'lucide-react';
 import api from '../utils/api';
 import { useSocket } from '../context/SocketContext';
@@ -90,6 +92,8 @@ const Orders = () => {
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [resendingWhatsApp, setResendingWhatsApp] = useState(false);
   const [showResendConfirm, setShowResendConfirm] = useState(false);
+  const [customWaText, setCustomWaText] = useState('');
+  const [sendingCustomWa, setSendingCustomWa] = useState(false);
 
   useEffect(() => {
     if (selectedOrder) {
@@ -127,8 +131,11 @@ const Orders = () => {
         if (highlightedIdFromUrl && res.data.orders) {
           const match = res.data.orders.find((o) => o.orderId === highlightedIdFromUrl);
           if (match) setSelectedOrder(match);
-        } else if (res.data.orders?.length > 0 && !selectedOrder) {
-          setSelectedOrder(res.data.orders[0]);
+        } else if (res.data.orders?.length > 0) {
+          setSelectedOrder((prev) => {
+            if (!prev) return res.data.orders[0];
+            return res.data.orders.find((o) => o.orderId === prev.orderId) || res.data.orders[0];
+          });
         }
       }
     } catch (err) {
@@ -137,7 +144,7 @@ const Orders = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, searchQuery, highlightedIdFromUrl, selectedOrder]);
+  }, [page, statusFilter, searchQuery, highlightedIdFromUrl]);
 
   // Auto-refresh orders on notification poll event & periodic interval while on Orders page
   useEffect(() => {
@@ -226,6 +233,39 @@ const Orders = () => {
       toast.error(err.response?.data?.message || 'Failed to resend WhatsApp message');
     } finally {
       setResendingWhatsApp(false);
+    }
+  };
+
+  const handleSendCustomWhatsApp = async (e) => {
+    e.preventDefault();
+    if (!selectedOrder || !customWaText.trim()) {
+      toast.error('Please enter a custom message to send.');
+      return;
+    }
+    setSendingCustomWa(true);
+    try {
+      const res = await api.post(`/orders/${selectedOrder._id || selectedOrder.orderId}/resend-whatsapp`, {
+        messageType: 'CUSTOM',
+        customText: customWaText.trim(),
+      });
+      if (res.data?.success) {
+        toast.success(
+          res.data.simulated
+            ? 'Custom WhatsApp message logged (Simulation mode - add Cloud API credentials in backend/.env).'
+            : 'Custom WhatsApp message sent via Cloud API!'
+        );
+        setCustomWaText('');
+        if (res.data.order) {
+          setSelectedOrder((prev) => (prev ? { ...prev, ...res.data.order } : prev));
+          setOrders((prev) =>
+            prev.map((o) => (o.orderId === selectedOrder.orderId ? { ...o, ...res.data.order } : o))
+          );
+        }
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to send custom WhatsApp message.');
+    } finally {
+      setSendingCustomWa(false);
     }
   };
 
@@ -525,7 +565,24 @@ const Orders = () => {
                       color: '#ACA6B8',
                     }}
                   >
-                    <span>{order.items?.length || 0} items</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>{order.items?.length || 0} items</span>
+                      {order.paymentStatus === 'PAID' && (
+                        <span
+                          style={{
+                            padding: '1px 6px',
+                            borderRadius: 6,
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            color: '#10B981',
+                            border: '1px solid rgba(16, 185, 129, 0.3)',
+                          }}
+                        >
+                          PAID
+                        </span>
+                      )}
+                    </span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Clock size={12} />
                       {formatDateTime(order.createdAt)}
@@ -663,8 +720,27 @@ const Orders = () => {
                       Copy
                     </button>
                   </div>
-                  <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4 }}>
-                    Placed on {formatDateTime(selectedOrder.createdAt)}
+                  <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>Placed on {formatDateTime(selectedOrder.createdAt)}</span>
+                    {selectedOrder.paymentStatus && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '2px 8px',
+                          borderRadius: 8,
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          background: selectedOrder.paymentStatus === 'PAID' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                          color: selectedOrder.paymentStatus === 'PAID' ? '#10B981' : '#F59E0B',
+                        }}
+                      >
+                        <CreditCard size={12} />
+                        {selectedOrder.paymentStatus}
+                        {selectedOrder.paymentGatewayPaymentId ? ` (${selectedOrder.paymentGatewayPaymentId})` : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -849,17 +925,59 @@ const Orders = () => {
                   {/* WhatsApp Delivery Status Tracking Info */}
                   <div style={{ marginTop: 8, fontSize: '0.74rem', color: '#ACA6B8', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span>
-                      Status: <strong style={{ color: selectedOrder.whatsappDeliveryStatus === 'FAILED' ? '#EF4444' : '#25D366' }}>
+                      Customer WA: <strong style={{ color: selectedOrder.whatsappDeliveryStatus === 'FAILED' ? '#EF4444' : '#25D366' }}>
                         {selectedOrder.whatsappDeliveryStatus || (selectedOrder.whatsappSentAt ? 'SENT' : 'NOT SENT')}
                       </strong>
                     </span>
                     {selectedOrder.whatsappSendCount > 0 && (
                       <span>• Sent {selectedOrder.whatsappSendCount} {selectedOrder.whatsappSendCount === 1 ? 'time' : 'times'}</span>
                     )}
+                    {selectedOrder.adminWhatsappStatus && (
+                      <span>
+                        • Admin Alert: <strong style={{ color: selectedOrder.adminWhatsappStatus === 'FAILED' ? '#EF4444' : '#10B981' }}>
+                          {selectedOrder.adminWhatsappStatus}
+                        </strong>
+                      </span>
+                    )}
                     {selectedOrder.whatsappSentAt && (
                       <span>• Last: {formatDateTime(selectedOrder.whatsappSentAt)}</span>
                     )}
                   </div>
+
+                  {/* Send Custom Order WhatsApp Message via Cloud API */}
+                  <form onSubmit={handleSendCustomWhatsApp} style={{ marginTop: 12, display: 'flex', gap: 6 }}>
+                    <input
+                      type="text"
+                      value={customWaText}
+                      onChange={(e) => setCustomWaText(e.target.value)}
+                      placeholder="Send custom WhatsApp message about this order..."
+                      className="admin-input"
+                      style={{ height: 34, fontSize: '0.78rem', flex: 1 }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingCustomWa || !customWaText.trim()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 34,
+                        padding: '0 12px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(37, 211, 102, 0.45)',
+                        background: 'rgba(37, 211, 102, 0.16)',
+                        color: '#25D366',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: sendingCustomWa || !customWaText.trim() ? 'not-allowed' : 'pointer',
+                        opacity: sendingCustomWa || !customWaText.trim() ? 0.55 : 1,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Send size={13} />
+                      <span>{sendingCustomWa ? 'Sending...' : 'Send'}</span>
+                    </button>
+                  </form>
                 </div>
 
                 <div>

@@ -66,7 +66,7 @@ const Login = () => {
       if (res.success) {
         setStep('otp');
         setCooldown(30);
-        setSuccessMsg(res.message || 'OTP sent! You can also use test OTP 1234.');
+        setSuccessMsg(res.message || '6-digit WhatsApp OTP sent! Temporary test OTP: 123456.');
       } else {
         setError(res.message || 'Failed to send OTP. Please try again.');
       }
@@ -82,8 +82,8 @@ const Login = () => {
     setError('');
 
     const cleanOtp = otp.trim();
-    if (!cleanOtp) {
-      setError('Please enter the OTP.');
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError('Please enter the 6-digit OTP code.');
       return;
     }
 
@@ -94,7 +94,7 @@ const Login = () => {
       if (res.success) {
         navigate(from, { replace: true });
       } else {
-        setError(res.message || 'Invalid OTP code. Try entering 1234.');
+        setError(res.message || 'Invalid 6-digit OTP code. Try entering 123456.');
       }
     } catch {
       setError('Verification error. Please try again.');
@@ -112,7 +112,7 @@ const Login = () => {
       const res = await sendOtp(cleanMobile);
       if (res.success) {
         setCooldown(30);
-        setSuccessMsg('A new OTP has been sent. Test code: 1234.');
+        setSuccessMsg('A new 6-digit OTP has been sent. Temporary test code: 123456.');
       } else {
         setError(res.message || 'Could not resend OTP.');
       }
@@ -354,7 +354,7 @@ const Login = () => {
                   }}
                 >
                   <Sparkles size={14} style={{ flexShrink: 0 }} />
-                  <span>Instant login: OTP <strong>1234</strong> is always accepted.</span>
+                  <span>Temporary test login: 6-digit OTP <strong>123456</strong> is accepted.</span>
                 </div>
 
                 <button
@@ -458,7 +458,7 @@ const Login = () => {
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="1234"
+                    placeholder="123456"
                     style={{
                       width: '100%',
                       background: 'var(--bg-main)',
@@ -468,7 +468,7 @@ const Login = () => {
                       textAlign: 'center',
                       fontSize: '1.4rem',
                       fontWeight: 800,
-                      letterSpacing: '0.3em',
+                      letterSpacing: '0.26em',
                       color: 'var(--text)',
                       outline: 'none',
                     }}
@@ -479,7 +479,7 @@ const Login = () => {
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   <button
                     type="button"
-                    onClick={() => setOtp('1234')}
+                    onClick={() => setOtp('123456')}
                     style={{
                       background: 'rgba(196, 56, 108, 0.08)',
                       border: '1px dashed var(--accent, #C4386C)',
@@ -491,7 +491,7 @@ const Login = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    ⚡ Auto-fill Test OTP (1234)
+                    ⚡ Auto-fill Test OTP (123456)
                   </button>
                 </div>
 

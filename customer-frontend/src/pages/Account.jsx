@@ -601,7 +601,23 @@ const Account = () => {
                             </span>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            {ord.paymentStatus === 'PAID' && (
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  padding: '3px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(16, 185, 129, 0.12)',
+                                  color: '#10B981',
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                Paid
+                              </span>
+                            )}
                             <span
                               style={{
                                 fontSize: '0.70rem',

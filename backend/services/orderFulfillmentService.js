@@ -1,0 +1,727 @@
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const Cart = require('../models/Cart');
+const InventoryLog = require('../models/InventoryLog');
+const Notification = require('../models/Notification');
+const PaymentTransaction = require('../models/PaymentTransaction');
+const { sendPushToAllAdmins } = require('./pushService');
+const { emitToAdmin } = require('../config/socket');
+const whatsappService = require('./whatsappService');
+const razorpayService = require('./razorpayService');
+
+/**
+ * Generates a cryptographically unique Order ID with collision checks.
+ */
+const generateOrderId = async () => {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const hex = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const id = `PG-${hex}-${Date.now().toString().slice(-4)}`;
+    const exists = await Order.findOne({ orderId: id }).lean();
+    if (!exists) return id;
+  }
+  return `PG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+};
+
+/**
+ * Validates all cart items directly against MongoDB Product documents,
+ * resolves authoritative unit prices (ignoring any client-supplied prices),
+ * and verifies live stock availability prior to opening payment checkout.
+ */
+const resolveAuthoritativeCart = async (rawItems = []) => {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw new Error('Order must contain at least one item.');
+  }
+
+  const resolvedItems = [];
+
+  for (const rawItem of rawItems) {
+    const productId = rawItem.productId || rawItem.product?._id || rawItem.product;
+    if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
+      throw new Error('Invalid product reference in cart.');
+    }
+
+    const quantity = Math.max(1, parseInt(rawItem.quantity, 10) || 1);
+    const prodDoc = await Product.findById(productId);
+    if (!prodDoc || prodDoc.isActive === false) {
+      throw new Error(`"${rawItem.name || 'Item'}" is no longer available.`);
+    }
+    if (prodDoc.inStock === false) {
+      throw new Error(`"${prodDoc.name}" is currently out of stock.`);
+    }
+
+    let authoritativePrice = Number(prodDoc.price);
+    let resolvedColorVariantId = null;
+    let resolvedColorName = null;
+    let resolvedSizeVariantId = null;
+    let resolvedSize = rawItem.size || null;
+    let resolvedPieceCount = rawItem.pieceCount ? Number(rawItem.pieceCount) : null;
+    let resolvedImage = rawItem.image || prodDoc.images?.[0]?.url || '';
+
+    // 1. Validate Colour + Size or Standalone Size variant
+    if (Array.isArray(prodDoc.colorVariants) && prodDoc.colorVariants.length > 0 && (rawItem.colorVariantId || rawItem.colorName)) {
+      const colorVar = rawItem.colorVariantId
+        ? prodDoc.colorVariants.id?.(rawItem.colorVariantId) ||
+          prodDoc.colorVariants.find((c) => c._id?.toString() === rawItem.colorVariantId.toString())
+        : prodDoc.colorVariants.find(
+            (c) => c.colorName?.toLowerCase() === String(rawItem.colorName || '').toLowerCase()
+          );
+
+      if (!colorVar) {
+        throw new Error(`Selected colour variant is no longer available for "${prodDoc.name}".`);
+      }
+      if (colorVar.inStock === false) {
+        throw new Error(`Colour "${colorVar.colorName}" for "${prodDoc.name}" is currently out of stock.`);
+      }
+
+      resolvedColorVariantId = colorVar._id;
+      resolvedColorName = colorVar.colorName;
+      if (colorVar.images?.[0]?.url) {
+        resolvedImage = colorVar.images[0].url;
+      }
+
+      if (Array.isArray(colorVar.sizes) && colorVar.sizes.length > 0) {
+        const sizeVar = rawItem.sizeVariantId
+          ? colorVar.sizes.id?.(rawItem.sizeVariantId) ||
+            colorVar.sizes.find((s) => s._id?.toString() === rawItem.sizeVariantId.toString() || s.size === rawItem.size)
+          : colorVar.sizes.find((s) => s.size === rawItem.size);
+
+        if (!sizeVar) {
+          throw new Error(`Selected size "${rawItem.size || 'N/A'}" is not available for "${prodDoc.name}".`);
+        }
+        if (sizeVar.inStock === false) {
+          throw new Error(`Size "${sizeVar.size}" (${colorVar.colorName}) is currently out of stock.`);
+        }
+        if (typeof sizeVar.stockCount === 'number' && sizeVar.stockCount < quantity) {
+          throw new Error(
+            `Insufficient stock for "${prodDoc.name}" (${colorVar.colorName} - Size ${sizeVar.size}). Only ${sizeVar.stockCount} available.`
+          );
+        }
+
+        resolvedSizeVariantId = sizeVar._id;
+        resolvedSize = sizeVar.size;
+        if (typeof sizeVar.price === 'number' && sizeVar.price > 0) {
+          authoritativePrice = sizeVar.price;
+        }
+      }
+    } else if (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0 && rawItem.size) {
+      const matchedSize = prodDoc.sizes.find(
+        (s) => s.size === rawItem.size || (rawItem.sizeVariantId && s._id?.toString() === rawItem.sizeVariantId.toString())
+      );
+      if (!matchedSize) {
+        throw new Error(`Size "${rawItem.size}" is no longer available for "${prodDoc.name}".`);
+      }
+      if (matchedSize.inStock === false) {
+        throw new Error(`Size "${matchedSize.size}" of "${prodDoc.name}" is currently out of stock.`);
+      }
+      if (typeof matchedSize.stockCount === 'number' && matchedSize.stockCount < quantity) {
+        throw new Error(
+          `Insufficient stock for "${prodDoc.name}" (Size ${matchedSize.size}). Only ${matchedSize.stockCount} available.`
+        );
+      }
+      resolvedSizeVariantId = matchedSize._id || null;
+      resolvedSize = matchedSize.size;
+    } else if (typeof prodDoc.inStockCount === 'number' && prodDoc.inStockCount < quantity) {
+      throw new Error(`Insufficient stock for "${prodDoc.name}". Only ${prodDoc.inStockCount} available.`);
+    }
+
+    // 2. Apply authoritative piece-count pricing if selected & defined
+    if (resolvedPieceCount && Array.isArray(prodDoc.pieceCounts) && prodDoc.pieceCounts.length > 0) {
+      const pcEntry = prodDoc.pieceCounts.find((pc) => Number(pc.count) === resolvedPieceCount);
+      if (pcEntry && typeof pcEntry.price === 'number' && pcEntry.price > 0) {
+        authoritativePrice = pcEntry.price;
+      }
+    }
+
+    if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
+      throw new Error(`Invalid pricing configuration for "${prodDoc.name}".`);
+    }
+
+    resolvedItems.push({
+      product: prodDoc._id,
+      name: prodDoc.name,
+      price: authoritativePrice,
+      quantity,
+      colorVariantId: resolvedColorVariantId,
+      colorName: resolvedColorName,
+      sizeVariantId: resolvedSizeVariantId,
+      size: resolvedSize,
+      pieceCount: resolvedPieceCount,
+      image: resolvedImage,
+      variantKey: rawItem.variantKey || '',
+    });
+  }
+
+  const subtotalRupees = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+  const shippingRupees = 0; // Free All-India shipping per store policy
+  const totalAmountRupees = subtotalRupees + shippingRupees;
+  const amountPaise = Math.round(totalAmountRupees * 100);
+
+  return {
+    items: resolvedItems,
+    subtotalRupees,
+    shippingRupees,
+    totalAmountRupees,
+    amountPaise,
+  };
+};
+
+/**
+ * Checks stock levels after deduction and marks product/variant out of stock if 0.
+ */
+const checkAndUpdateOutOfStock = async (productId) => {
+  try {
+    const product = await Product.findById(productId);
+    if (!product) return;
+    let modified = false;
+
+    if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+      let anyVariantInStock = false;
+      product.colorVariants.forEach((cVar) => {
+        if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+          let anySizeInStock = false;
+          cVar.sizes.forEach((s) => {
+            if (typeof s.stockCount === 'number' && s.stockCount <= 0 && s.inStock) {
+              s.inStock = false;
+              modified = true;
+            }
+            if (s.inStock && s.stockCount > 0) anySizeInStock = true;
+          });
+          if (!anySizeInStock && cVar.inStock) {
+            cVar.inStock = false;
+            modified = true;
+          }
+        }
+        if (cVar.inStock) anyVariantInStock = true;
+      });
+      if (!anyVariantInStock && product.inStock) {
+        product.inStock = false;
+        modified = true;
+      }
+    } else if (Array.isArray(product.sizes) && product.sizes.length > 0) {
+      let anySizeInStock = false;
+      product.sizes.forEach((s) => {
+        if (typeof s.stockCount === 'number' && s.stockCount <= 0 && s.inStock) {
+          s.inStock = false;
+          modified = true;
+        }
+        if (s.inStock && s.stockCount > 0) anySizeInStock = true;
+      });
+      if (!anySizeInStock && product.inStock) {
+        product.inStock = false;
+        modified = true;
+      }
+    } else if (typeof product.inStockCount === 'number' && product.inStockCount <= 0 && product.inStock) {
+      product.inStock = false;
+      modified = true;
+    }
+
+    if (modified) {
+      await product.save();
+      if (!product.inStock) {
+        try {
+          emitToAdmin('product_out_of_stock', {
+            productId: product._id,
+            name: product.name,
+            category: product.category,
+          });
+          await Notification.create({
+            type: 'STOCK_ALERT',
+            title: 'Out of Stock Alert',
+            message: `Product "${product.name}" is now OUT OF STOCK.`,
+            data: { productId: product._id },
+            read: false,
+          });
+          sendPushToAllAdmins({
+            title: `⚠️ Out of Stock: ${product.name}`,
+            body: `Product "${product.name}" (${product.category || 'Jewellery'}) is now out of stock.`,
+            icon: '/pretty-glitz-logo.png',
+            data: { productId: product._id.toString(), url: '/products' },
+          }).catch(() => {});
+        } catch {
+          // Non-critical
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[Fulfillment] checkAndUpdateOutOfStock error:', err.message);
+  }
+};
+
+/**
+ * Atomically finalizes a verified paid payment transaction into a Confirmed Order:
+ *  1. Distributed state-transition lock prevents duplicate orders from concurrent verify + webhook.
+ *  2. Transactionally deducts inventory; if sold out mid-payment, triggers automatic Razorpay refund.
+ *  3. Creates Order (status: CONFIRMED, paymentStatus: PAID) and clears authenticated server cart.
+ *  4. Sends Admin Panel notification + Web Push + Customer WhatsApp confirmation + Admin WhatsApp template alert.
+ */
+const finalizePaidOrder = async ({
+  paymentTxId,
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature = null,
+  verifiedVia = 'CHECKOUT_VERIFY',
+  gatewayPayload = null,
+}) => {
+  // Locate the payment session
+  let existingTx = paymentTxId
+    ? await PaymentTransaction.findById(paymentTxId)
+    : await PaymentTransaction.findOne({ razorpayOrderId });
+
+  if (!existingTx) {
+    const err = new Error('Payment transaction record not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // Already completed by webhook or prior request -> return idempotently
+  if (existingTx.status === 'PAID' && existingTx.orderId) {
+    const existingOrder = await Order.findOne({ orderId: existingTx.orderId });
+    return { success: true, alreadyProcessed: true, order: existingOrder, payment: existingTx };
+  }
+
+  // Acquire exclusive atomic lock
+  let lockedTx = await PaymentTransaction.findOneAndUpdate(
+    { _id: existingTx._id, status: { $in: ['CREATED', 'FAILED'] } },
+    {
+      $set: {
+        status: 'PROCESSING_ORDER',
+        razorpayPaymentId: razorpayPaymentId || existingTx.razorpayPaymentId,
+        razorpaySignature: razorpaySignature || existingTx.razorpaySignature,
+        verifiedVia,
+        ...(gatewayPayload ? { gatewayPayload } : {}),
+      },
+    },
+    { new: true }
+  );
+
+  // If another worker (e.g., webhook) holds PROCESSING_ORDER right now, wait briefly & return result
+  if (!lockedTx) {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 350));
+      const latest = await PaymentTransaction.findById(existingTx._id);
+      if (latest?.status === 'PAID' && latest.orderId) {
+        const ord = await Order.findOne({ orderId: latest.orderId });
+        return { success: true, alreadyProcessed: true, order: ord, payment: latest };
+      }
+      if (latest && !['PROCESSING_ORDER', 'CREATED', 'FAILED'].includes(latest.status)) {
+        const err = new Error(latest.failureReason || 'Payment cannot be finalized in its current state.');
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+    const err = new Error('Payment is currently being finalized. Please wait a moment and check My Orders.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const orderId = await generateOrderId();
+  let session = null;
+  let useTransaction = false;
+  const deductedItemsLog = [];
+
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+    useTransaction = true;
+  } catch {
+    session = null;
+    useTransaction = false;
+  }
+
+  try {
+    // Atomic stock deduction for every snapshot line item
+    for (const item of lockedTx.items) {
+      const prodDoc = await Product.findById(item.product).session(useTransaction && session ? session : null);
+      if (!prodDoc || prodDoc.isActive === false || prodDoc.inStock === false) {
+        const stockErr = new Error(`"${item.name}" went out of stock during payment.`);
+        stockErr.code = 'INSUFFICIENT_STOCK';
+        throw stockErr;
+      }
+
+      if (item.colorVariantId && item.sizeVariantId) {
+        const colorVar = prodDoc.colorVariants?.id?.(item.colorVariantId) ||
+          prodDoc.colorVariants?.find((c) => c._id?.toString() === item.colorVariantId.toString());
+        const sizeVar = colorVar?.sizes?.id?.(item.sizeVariantId) ||
+          colorVar?.sizes?.find((s) => s._id?.toString() === item.sizeVariantId.toString() || s.size === item.size);
+
+        if (!colorVar || !sizeVar || colorVar.inStock === false || sizeVar.inStock === false) {
+          const stockErr = new Error(`"${item.name}" (${item.colorName || ''} ${item.size || ''}) sold out during payment.`);
+          stockErr.code = 'INSUFFICIENT_STOCK';
+          throw stockErr;
+        }
+
+        if (typeof sizeVar.stockCount === 'number') {
+          const stockQuery = {
+            _id: item.product,
+            colorVariants: {
+              $elemMatch: {
+                _id: item.colorVariantId,
+                inStock: true,
+                sizes: {
+                  $elemMatch: {
+                    _id: item.sizeVariantId,
+                    inStock: true,
+                    stockCount: { $gte: item.quantity },
+                  },
+                },
+              },
+            },
+          };
+          const stockUpdate = {
+            $inc: {
+              'colorVariants.$[c].sizes.$[s].stockCount': -item.quantity,
+              stockVersion: 1,
+            },
+          };
+          const options = {
+            arrayFilters: [{ 'c._id': item.colorVariantId }, { 's._id': item.sizeVariantId }],
+            ...(useTransaction && session ? { session } : {}),
+          };
+          const updateRes = await Product.updateOne(stockQuery, stockUpdate, options);
+          if (updateRes.modifiedCount === 0) {
+            const stockErr = new Error(`"${item.name}" (${item.colorName || ''} Size ${item.size || ''}) just sold out.`);
+            stockErr.code = 'INSUFFICIENT_STOCK';
+            throw stockErr;
+          }
+
+          await new InventoryLog({
+            productId: item.product,
+            productName: item.name,
+            category: prodDoc.category || 'Designer Glass Bangles',
+            variantType: 'COLOR_SIZE',
+            colorVariantId: item.colorVariantId,
+            sizeVariantId: item.sizeVariantId,
+            colorName: item.colorName || colorVar.colorName,
+            size: item.size || sizeVar.size,
+            previousStock: sizeVar.stockCount,
+            updatedStock: sizeVar.stockCount - item.quantity,
+            quantityChanged: -item.quantity,
+            operation: 'ORDER_DEDUCTION',
+            source: 'ORDER_DEDUCTION',
+            reason: `Paid Order #${orderId}`,
+            referenceId: orderId,
+            adminUsername: 'System',
+          })
+            .save(useTransaction && session ? { session } : {})
+            .catch(() => {});
+
+          deductedItemsLog.push({
+            type: 'colorVariant',
+            productId: item.product,
+            colorVariantId: item.colorVariantId,
+            sizeVariantId: item.sizeVariantId,
+            quantity: item.quantity,
+          });
+        }
+      } else if (item.size && Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0) {
+        const matchedSize = prodDoc.sizes.find(
+          (s) => s.size === item.size || (item.sizeVariantId && s._id?.toString() === item.sizeVariantId.toString())
+        );
+        if (!matchedSize || matchedSize.inStock === false) {
+          const stockErr = new Error(`Size "${item.size}" of "${item.name}" sold out during payment.`);
+          stockErr.code = 'INSUFFICIENT_STOCK';
+          throw stockErr;
+        }
+        if (typeof matchedSize.stockCount === 'number') {
+          const updateRes = await Product.updateOne(
+            {
+              _id: item.product,
+              sizes: { $elemMatch: { size: matchedSize.size, inStock: true, stockCount: { $gte: item.quantity } } },
+            },
+            { $inc: { 'sizes.$[s].stockCount': -item.quantity, stockVersion: 1 } },
+            {
+              arrayFilters: [{ 's.size': matchedSize.size }],
+              ...(useTransaction && session ? { session } : {}),
+            }
+          );
+          if (updateRes.modifiedCount === 0) {
+            const stockErr = new Error(`"${item.name}" (Size ${item.size}) just sold out.`);
+            stockErr.code = 'INSUFFICIENT_STOCK';
+            throw stockErr;
+          }
+
+          await new InventoryLog({
+            productId: item.product,
+            productName: item.name,
+            category: prodDoc.category || 'Bangles',
+            variantType: 'SIZE',
+            size: item.size,
+            previousStock: matchedSize.stockCount,
+            updatedStock: matchedSize.stockCount - item.quantity,
+            quantityChanged: -item.quantity,
+            operation: 'ORDER_DEDUCTION',
+            source: 'ORDER_DEDUCTION',
+            reason: `Paid Order #${orderId}`,
+            referenceId: orderId,
+            adminUsername: 'System',
+          })
+            .save(useTransaction && session ? { session } : {})
+            .catch(() => {});
+
+          deductedItemsLog.push({
+            type: 'sizeStock',
+            productId: item.product,
+            size: matchedSize.size,
+            quantity: item.quantity,
+          });
+        }
+      } else if (typeof prodDoc.inStockCount === 'number') {
+        const updateRes = await Product.updateOne(
+          { _id: item.product, inStock: true, inStockCount: { $gte: item.quantity } },
+          { $inc: { inStockCount: -item.quantity, stockVersion: 1 } },
+          useTransaction && session ? { session } : {}
+        );
+        if (updateRes.modifiedCount === 0) {
+          const stockErr = new Error(`"${item.name}" just sold out.`);
+          stockErr.code = 'INSUFFICIENT_STOCK';
+          throw stockErr;
+        }
+
+        await new InventoryLog({
+          productId: item.product,
+          productName: item.name,
+          category: prodDoc.category || 'Jewellery',
+          variantType: 'SIMPLE',
+          previousStock: prodDoc.inStockCount,
+          updatedStock: prodDoc.inStockCount - item.quantity,
+          quantityChanged: -item.quantity,
+          operation: 'ORDER_DEDUCTION',
+          source: 'ORDER_DEDUCTION',
+          reason: `Paid Order #${orderId}`,
+          referenceId: orderId,
+          adminUsername: 'System',
+        })
+          .save(useTransaction && session ? { session } : {})
+          .catch(() => {});
+
+        deductedItemsLog.push({
+          type: 'standard',
+          productId: item.product,
+          quantity: item.quantity,
+        });
+      }
+    }
+
+    const paidNow = new Date();
+    const orderPayload = {
+      orderId,
+      idempotencyKey: lockedTx.idempotencyKey || undefined,
+      userId: lockedTx.userId || null,
+      customer: {
+        name: lockedTx.customer.name,
+        mobile: lockedTx.customer.mobile,
+        address: lockedTx.customer.address,
+        city: lockedTx.customer.city || '',
+        pincode: lockedTx.customer.pincode || '',
+        notes: lockedTx.customer.notes || '',
+      },
+      items: lockedTx.items,
+      totalAmount: lockedTx.amountRupees,
+      paymentStatus: 'PAID',
+      paymentMethod: lockedTx.gateway === 'RAZORPAY_TEST' ? 'RAZORPAY_TEST' : 'RAZORPAY',
+      paymentGatewayOrderId: lockedTx.razorpayOrderId || null,
+      paymentGatewayPaymentId: razorpayPaymentId || lockedTx.razorpayPaymentId || null,
+      paymentGatewaySignature: razorpaySignature || lockedTx.razorpaySignature || null,
+      paymentTransactionId: lockedTx._id,
+      paidAt: paidNow,
+      status: 'CONFIRMED',
+      confirmedAt: paidNow,
+      stockDeducted: deductedItemsLog.length > 0,
+      stockRestored: false,
+    };
+
+    let createdOrder;
+    if (useTransaction && session) {
+      const [created] = await Order.create([orderPayload], { session });
+      createdOrder = created;
+      await session.commitTransaction();
+    } else {
+      createdOrder = await Order.create(orderPayload);
+    }
+
+    // Persist final PAID state on PaymentTransaction
+    await PaymentTransaction.findByIdAndUpdate(lockedTx._id, {
+      $set: {
+        status: 'PAID',
+        orderId: createdOrder.orderId,
+        paidAt: paidNow,
+        razorpayPaymentId: orderPayload.paymentGatewayPaymentId,
+        razorpaySignature: orderPayload.paymentGatewaySignature,
+      },
+    });
+
+    // Clear authenticated user's server cart automatically after paid order creation
+    if (lockedTx.userId) {
+      Cart.updateOne({ userId: lockedTx.userId }, { $set: { items: [] } }).catch(() => {});
+    }
+
+    // ─── Post-Commit Asynchronous Notifications ───────────────────────────────
+    // 1. Auto-update out-of-stock flags
+    try {
+      const uniquePids = [...new Set(deductedItemsLog.map((d) => d.productId?.toString()).filter(Boolean))];
+      for (const pid of uniquePids) {
+        await checkAndUpdateOutOfStock(pid);
+      }
+    } catch {}
+
+    // 2. Admin Panel persistent Notification + Socket / Web Push
+    try {
+      await Notification.create({
+        forRole: 'admin',
+        type: 'NEW_ORDER_REQUEST',
+        title: `New Paid Order: ${createdOrder.orderId}`,
+        message: `${createdOrder.customer.name} paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
+        orderId: createdOrder.orderId,
+        data: {
+          orderId: createdOrder.orderId,
+          customerName: createdOrder.customer.name,
+          customerMobile: createdOrder.customer.mobile,
+          totalAmount: createdOrder.totalAmount,
+          paymentStatus: 'PAID',
+          paymentId: createdOrder.paymentGatewayPaymentId,
+          itemsCount: createdOrder.items.length,
+        },
+        read: false,
+      });
+    } catch {}
+
+    try {
+      emitToAdmin('new_order', { orderId: createdOrder.orderId, totalAmount: createdOrder.totalAmount });
+      sendPushToAllAdmins({
+        title: `💳 New Paid Order: ${createdOrder.orderId}`,
+        body: `${createdOrder.customer.name} • Paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
+        icon: '/pretty-glitz-logo.png',
+        data: {
+          orderId: createdOrder.orderId,
+          url: `/orders?id=${createdOrder.orderId}`,
+        },
+      });
+    } catch {}
+
+    // 3. Customer WhatsApp Order Confirmation via Cloud API
+    try {
+      const waRes = await whatsappService.sendOrderConfirmation(createdOrder);
+      createdOrder.whatsappSentAt = new Date();
+      createdOrder.whatsappSendCount = 1;
+      createdOrder.whatsappDeliveryStatus = waRes.simulated ? 'SIMULATED' : 'SENT';
+      createdOrder.whatsappLastMessageId = waRes.messageId || null;
+      createdOrder.whatsappLastSentType = 'ORDER_CONFIRMATION';
+    } catch (waErr) {
+      createdOrder.whatsappDeliveryStatus = 'FAILED';
+      console.warn('[Fulfillment] Customer WhatsApp confirmation warning:', waErr.message);
+    }
+
+    // 4. Admin WhatsApp Number Alert via Cloud API Template
+    try {
+      const adminWaRes = await whatsappService.sendAdminNewOrderAlert(createdOrder);
+      createdOrder.adminWhatsappNotifiedAt = new Date();
+      createdOrder.adminWhatsappStatus = adminWaRes.simulated ? 'SIMULATED' : 'SENT';
+      createdOrder.adminWhatsappMessageId = adminWaRes.messageId || null;
+    } catch (adminWaErr) {
+      createdOrder.adminWhatsappStatus = 'FAILED';
+      console.warn('[Fulfillment] Admin WhatsApp template alert warning:', adminWaErr.message);
+    }
+
+    await createdOrder.save().catch(() => {});
+
+    return {
+      success: true,
+      alreadyProcessed: false,
+      order: createdOrder,
+      payment: lockedTx,
+    };
+  } catch (innerErr) {
+    if (useTransaction && session) {
+      try {
+        await session.abortTransaction();
+      } catch {}
+    } else if (deductedItemsLog.length > 0) {
+      for (const d of deductedItemsLog) {
+        if (d.type === 'colorVariant') {
+          await Product.updateOne(
+            { _id: d.productId },
+            { $inc: { 'colorVariants.$[c].sizes.$[s].stockCount': d.quantity } },
+            { arrayFilters: [{ 'c._id': d.colorVariantId }, { 's._id': d.sizeVariantId }] }
+          ).catch(() => {});
+        } else if (d.type === 'sizeStock') {
+          await Product.updateOne(
+            { _id: d.productId },
+            { $inc: { 'sizes.$[s].stockCount': d.quantity } },
+            { arrayFilters: [{ 's.size': d.size }] }
+          ).catch(() => {});
+        } else if (d.type === 'standard') {
+          await Product.updateOne({ _id: d.productId }, { $inc: { inStockCount: d.quantity } }).catch(() => {});
+        }
+      }
+    }
+
+    // Real-world mid-payment sold-out handling: auto-refund via Razorpay!
+    if (innerErr.code === 'INSUFFICIENT_STOCK') {
+      let refundId = null;
+      let nextStatus = 'NEEDS_MANUAL_REFUND';
+
+      if (lockedTx.gateway === 'RAZORPAY' && (razorpayPaymentId || lockedTx.razorpayPaymentId)) {
+        try {
+          const refundRes = await razorpayService.refundGatewayPayment(
+            razorpayPaymentId || lockedTx.razorpayPaymentId,
+            lockedTx.amountPaise,
+            { reason: 'Item sold out during checkout window', receiptId: lockedTx.receiptId }
+          );
+          refundId = refundRes.id || null;
+          nextStatus = 'REFUNDED_STOCK_UNAVAILABLE';
+        } catch (refundErr) {
+          console.error('[Fulfillment] Auto-refund failed:', refundErr.message);
+        }
+      } else {
+        refundId = `test_rfnd_${Date.now()}`;
+        nextStatus = 'REFUNDED_STOCK_UNAVAILABLE';
+      }
+
+      await PaymentTransaction.findByIdAndUpdate(lockedTx._id, {
+        $set: {
+          status: nextStatus,
+          refundId,
+          failureReason: innerErr.message,
+        },
+      });
+
+      await Notification.create({
+        forRole: 'admin',
+        type: 'PAYMENT_REFUND_ALERT',
+        title: nextStatus === 'REFUNDED_STOCK_UNAVAILABLE'
+          ? `Auto-Refunded Sold-Out Payment (${lockedTx.receiptId})`
+          : `ACTION NEEDED: Manual Refund Required (${lockedTx.receiptId})`,
+        message: `${lockedTx.customer.name} paid ₹${lockedTx.amountRupees}, but stock ran out (${innerErr.message}). Status: ${nextStatus}`,
+        read: false,
+      }).catch(() => {});
+
+      const conflictErr = new Error(
+        nextStatus === 'REFUNDED_STOCK_UNAVAILABLE'
+          ? `${innerErr.message} Your payment has been automatically refunded (${refundId || 'processed'}).`
+          : `${innerErr.message} Our team has been alerted to process an immediate refund.`
+      );
+      conflictErr.statusCode = 409;
+      throw conflictErr;
+    }
+
+    // Revert lock to FAILED so webhook/user can inspect/retry if unexpected DB error occurred
+    await PaymentTransaction.findByIdAndUpdate(lockedTx._id, {
+      $set: { status: 'FAILED', failureReason: innerErr.message },
+    }).catch(() => {});
+
+    throw innerErr;
+  } finally {
+    if (session) {
+      session.endSession();
+    }
+  }
+};
+
+module.exports = {
+  generateOrderId,
+  resolveAuthoritativeCart,
+  checkAndUpdateOutOfStock,
+  finalizePaidOrder,
+};

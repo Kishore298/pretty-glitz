@@ -23,7 +23,15 @@ const sanitizeUser = (user) => ({
   createdAt: user.createdAt,
 });
 
-// ─── Send OTP via WhatsApp Cloud API (with 1234 test login supported) ─────────
+// ─── Send OTP via WhatsApp Cloud API (6-digit OTP + temporary 123456 test login) ──
+
+const isTestOtpAllowed = () => {
+  if (process.env.ALLOW_TEST_OTP === 'true') return true;
+  if (process.env.ALLOW_TEST_OTP === 'false') return false;
+  return process.env.NODE_ENV !== 'production';
+};
+
+const getTestOtpCode = () => (process.env.TEST_OTP_CODE || '123456').trim();
 
 /**
  * POST /api/customer/auth/send-otp
@@ -63,10 +71,10 @@ const sendOtp = async (req, res) => {
       { $set: { isVerified: true } }
     );
 
-    // Generate random 4-digit OTP
-    const rawOtp = crypto.randomInt(1000, 9999).toString();
+    // Generate cryptographically secure 6-digit OTP adhering to WhatsApp OTP standard
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
     const hashedOtp = await bcrypt.hash(rawOtp, 10);
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes TTL
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
 
     // Store in OtpToken
     await OtpToken.create({
@@ -79,13 +87,18 @@ const sendOtp = async (req, res) => {
 
     // Send via WhatsApp Cloud API service
     const dispatchResult = await sendWhatsAppOtp(cleanMobile, rawOtp);
+    const testOtpEnabled = isTestOtpAllowed();
 
     return res.status(200).json({
       success: true,
       channel: 'whatsapp',
-      message: 'OTP sent successfully to your WhatsApp number. Use 1234 to log in.',
+      otpLength: 6,
+      message: testOtpEnabled
+        ? `6-digit OTP sent to your WhatsApp number. Temporary test OTP ${getTestOtpCode()} is also active.`
+        : '6-digit verification OTP sent successfully to your WhatsApp number.',
       cooldownSeconds: 30,
       simulated: dispatchResult.simulated || false,
+      testOtpEnabled,
     });
   } catch (err) {
     console.error('[customerAuth] sendOtp error:', err);
@@ -111,13 +124,17 @@ const verifyOtp = async (req, res) => {
     const cleanMobile = String(rawMobile).replace(/\D/g, '').slice(-10);
     const cleanOtp = String(otp).trim();
 
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ message: 'Please enter the 6-digit OTP code.' });
+    }
+
     let isValid = false;
 
-    // 1. Instant test OTP bypass check: 1234 is ALWAYS valid as instructed
-    if (cleanOtp === '1234') {
+    // 1. Temporary 6-digit test OTP check (123456)
+    if (isTestOtpAllowed() && cleanOtp === getTestOtpCode()) {
       isValid = true;
     } else {
-      // 2. Check database stored OTP token from WhatsApp Cloud API dispatch
+      // 2. Check database stored 6-digit OTP token from WhatsApp Cloud API dispatch
       const activeToken = await OtpToken.findOne({
         identifier: cleanMobile,
         isVerified: false,
@@ -141,7 +158,11 @@ const verifyOtp = async (req, res) => {
     }
 
     if (!isValid) {
-      return res.status(400).json({ message: 'Invalid OTP code. Please enter 1234 or the code sent to your WhatsApp.' });
+      return res.status(400).json({
+        message: isTestOtpAllowed()
+          ? `Invalid 6-digit OTP code. Enter the WhatsApp OTP or temporary test code ${getTestOtpCode()}.`
+          : 'Invalid or expired 6-digit OTP code. Please try again.',
+      });
     }
 
     // Invalidate remaining tokens for this number

@@ -92,10 +92,47 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    // Payment verification & audit trail
+    paymentStatus: {
+      type: String,
+      enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED'],
+      default: 'PENDING',
+      index: true,
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['RAZORPAY', 'RAZORPAY_TEST', 'WHATSAPP_LEGACY'],
+      default: 'RAZORPAY',
+    },
+    paymentGatewayOrderId: {
+      type: String,
+      default: null,
+      index: true,
+      sparse: true,
+    },
+    paymentGatewayPaymentId: {
+      type: String,
+      default: null,
+      index: true,
+      sparse: true,
+    },
+    paymentGatewaySignature: {
+      type: String,
+      default: null,
+    },
+    paymentTransactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PaymentTransaction',
+      default: null,
+    },
+    paidAt: {
+      type: Date,
+      default: null,
+    },
     status: {
       type: String,
       enum: ['PENDING', 'PENDING_WHATSAPP', 'CONFIRMED', 'PROCESSING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'],
-      default: 'PENDING_WHATSAPP',
+      default: 'CONFIRMED',
       index: true,
     },
     trackingId: {
@@ -126,6 +163,19 @@ const orderSchema = new mongoose.Schema(
       default: null,
     },
     whatsappLastSentType: {
+      type: String,
+      default: null,
+    },
+    adminWhatsappNotifiedAt: {
+      type: Date,
+      default: null,
+    },
+    adminWhatsappStatus: {
+      type: String,
+      enum: ['PENDING', 'SENT', 'FAILED', 'SIMULATED'],
+      default: 'PENDING',
+    },
+    adminWhatsappMessageId: {
       type: String,
       default: null,
     },

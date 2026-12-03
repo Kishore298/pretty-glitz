@@ -5,12 +5,31 @@ import { AuthContext } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import logoImg from '../assets/pretty-glitz-logo.png';
-import { ChevronRight, ShieldCheck, CheckCircle2, BellRing, Truck, AlertCircle, MapPin, Plus, Check, LogIn } from 'lucide-react';
-import { getWhatsAppUrl, IS_WHATSAPP_CONFIGURED } from '../config/constants';
+import { ChevronRight, ShieldCheck, CheckCircle2, BellRing, Truck, AlertCircle, MapPin, Plus, Check, LogIn, CreditCard, Lock, RefreshCw } from 'lucide-react';
 import api from '../utils/api';
 import { linkOrderToCustomerFcm, requestCustomerNotificationPermission } from '../firebase';
 import AddressModal from '../components/AddressModal';
 import AddressCard from '../components/AddressCard';
+
+const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (typeof window !== 'undefined' && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 
 const Checkout = () => {
   const { cartItems, getCartTotal, clearCart, validateCartStock } = useContext(CartContext);
@@ -143,151 +162,250 @@ const Checkout = () => {
     }
   };
 
-  const [redirecting, setRedirecting] = useState(false);
+  const [orderConfirmed, setOrderConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState(null);
+  const [confirmedPaymentId, setConfirmedPaymentId] = useState(null);
+  const [confirmedAmountPaid, setConfirmedAmountPaid] = useState(0);
+  const [testPaymentSession, setTestPaymentSession] = useState(null);
   const [pushStatus, setPushStatus] = useState(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
   const [pushEnabling, setPushEnabling] = useState(false);
-  const idempotencyKeyRef = useRef('pg_ord_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+  const idempotencyKeyRef = useRef('pg_pay_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
   const orderCartClearedRef = useRef(false);
 
-  const handleOrderPlacedCartClear = () => {
-    if (orderCartClearedRef.current) return;
-    orderCartClearedRef.current = true;
-    clearCart({ reason: 'order_placed', orderId: createdOrderId });
-  };
-
-  // Validate cart stock on mount; redirect if any item is out of stock (skip once order is submitted)
-  useEffect(() => {
-    if (!redirecting && validateCartStock && cartItems.length > 0) {
-      validateCartStock().then((res) => {
-        if (res && res.isValid === false) {
-          navigate('/cart');
-        }
-      });
-    }
-  }, [redirecting, validateCartStock, cartItems.length, navigate]);
-
-  if (cartItems.length === 0 && !redirecting) return <Navigate to="/cart" />;
-
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
-
-  const constructWhatsAppMessage = (orderId) => {
-    const formattedDate = new Date().toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    let msg = `✨ *PRETTYGLITZ — NEW ORDER REQUEST* ✨\n`;
-    msg += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `🛍️ *Order ID:* #${orderId || 'PG-ORDER'}\n`;
-    msg += `📅 *Date:* ${formattedDate}\n\n`;
-
-    msg += `👤 *CUSTOMER DETAILS*\n`;
-    msg += `• *Name:* ${formData.name.trim()}\n`;
-    msg += `• *Phone:* +91 ${formData.mobile.trim()}\n`;
-    msg += `• *Delivery Address:* ${formData.address.trim()}\n`;
-    if (formData.city) msg += `• *City:* ${formData.city.trim()}\n`;
-    if (formData.pincode) msg += `• *Pincode:* ${formData.pincode.trim()}\n\n`;
-
-    msg += `📦 *ORDER ITEMS*\n`;
-    cartItems.forEach((item, index) => {
-      const packaging = item.packagingType || item.product?.packagingType
-        ? `${item.packagingQuantity || item.product?.packagingQuantity || 1} ${item.packagingType || item.product?.packagingType}`
-        : (item.pieceCount ? `${item.pieceCount} Pieces` : null);
-      const itemPrice = item.price || item.product?.price || 0;
-      const lineTotal = itemPrice * item.quantity;
-
-      msg += `${index + 1}. *${item.product?.name || item.name}*\n`;
-      if (item.colorName) msg += `   • Colour: ${item.colorName}\n`;
-      if (item.size) msg += `   • Size: ${item.size}\n`;
-      if (packaging) msg += `   • Packaging: ${packaging}\n`;
-      msg += `   • Qty: ${item.quantity} × ₹${itemPrice} = *₹${lineTotal}*\n`;
-    });
-
-    msg += `\n━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `💰 *BILLING SUMMARY*\n`;
-    msg += `• *Subtotal:* ₹${getCartTotal()}\n`;
-    msg += `• *Delivery Charges:* To be confirmed on WhatsApp\n`;
-    msg += `• *Total Order Amount:* *₹${getCartTotal()}*\n`;
-
-    if (formData.notes && formData.notes.trim()) {
-      msg += `\n📝 *Special Instructions:*\n${formData.notes.trim()}\n`;
-    }
-
-    msg += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `🙏 *Thank you for shopping with PrettyGlitz!*\n`;
-    msg += `_Please press Send above to submit this order directly to our team._`;
-
-    return encodeURIComponent(msg);
-  };
-
-  const handlePlaceOrder = async (e) => {
-    e.preventDefault();
-
-    if (!IS_WHATSAPP_CONFIGURED) {
-      alert('WhatsApp ordering is temporarily unavailable. Please contact us directly.');
-      return;
-    }
-
-    if (submitting) return;
-    setSubmitting(true);
-    setErrorMessage('');
-
-    try {
-      // 1. Authoritative Backend Stock Validation & Persistence before opening WhatsApp
-      const payload = {
-        customer: formData,
-        items: cartItems.map((item) => ({
-          productId: item.product?._id || item.product,
-          name: item.product?.name,
-          price: item.price || item.product?.price,
-          quantity: item.quantity,
-          colorVariantId: item.colorVariantId || null,
-          colorName: item.colorName || null,
-          sizeVariantId: item.sizeVariantId || null,
-          size: item.size || null,
-          pieceCount: item.pieceCount || null,
-          image: item.product?.images?.[0]?.url,
-          variantKey: item.variantKey,
-        })),
-        totalAmount: getCartTotal(),
-        idempotencyKey: idempotencyKeyRef.current,
-      };
-
-      const { data } = await api.post('/orders', payload);
-      const orderId = data.orderId || 'PG-ORDER';
+  const completePaidOrderUI = useCallback(
+    ({ orderId, paymentId, amountPaid }) => {
       setCreatedOrderId(orderId);
+      setConfirmedPaymentId(paymentId || null);
+      setConfirmedAmountPaid(amountPaid || getCartTotal());
+      setTestPaymentSession(null);
+      setVerifyingPayment(false);
+      setSubmitting(false);
 
-      // Link order to customer FCM token for push notifications on status & tracking updates
+      if (!orderCartClearedRef.current) {
+        orderCartClearedRef.current = true;
+        clearCart({ reason: 'order_placed', orderId });
+      }
+
       try {
         linkOrderToCustomerFcm(orderId, formData.mobile);
       } catch {
         // Non-critical
       }
 
-      // 2. Format WhatsApp message containing the exact Order ID
-      const message = constructWhatsAppMessage(orderId);
-      const whatsappUrl = getWhatsAppUrl(decodeURIComponent(message));
-      if (whatsappUrl) {
-        window.open(whatsappUrl, '_blank');
+      setOrderConfirmed(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [clearCart, formData.mobile, getCartTotal]
+  );
+
+  // Preload Razorpay script cleanly when checkout mounts
+  useEffect(() => {
+    loadRazorpayScript();
+  }, []);
+
+  // Validate cart stock on mount; redirect if any item is out of stock (skip once paid order is confirmed)
+  useEffect(() => {
+    if (!orderConfirmed && !verifyingPayment && validateCartStock && cartItems.length > 0) {
+      validateCartStock().then((res) => {
+        if (res && res.isValid === false) {
+          navigate('/cart');
+        }
+      });
+    }
+  }, [orderConfirmed, verifyingPayment, validateCartStock, cartItems.length, navigate]);
+
+  if (cartItems.length === 0 && !orderConfirmed) return <Navigate to="/cart" />;
+
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const pollSessionUntilConfirmed = async (paymentSessionId) => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      try {
+        const { data } = await api.get(`/payments/status/${paymentSessionId}`);
+        if (data?.status === 'PAID' && data?.orderId) {
+          completePaidOrderUI({
+            orderId: data.orderId,
+            paymentId: data.paymentId,
+            amountPaid: data.amountPaid,
+          });
+          return true;
+        }
+        if (data?.status === 'REFUNDED_STOCK_UNAVAILABLE' || data?.status === 'NEEDS_MANUAL_REFUND') {
+          setErrorMessage(data.failureReason || 'Item sold out during checkout. Payment is being refunded.');
+          return true;
+        }
+      } catch {
+        // continue polling
+      }
+    }
+    return false;
+  };
+
+  const handlePayAndPlaceOrder = async (e) => {
+    e.preventDefault();
+    if (submitting || verifyingPayment) return;
+
+    setSubmitting(true);
+    setErrorMessage('');
+
+    try {
+      // Persist guest shipping details locally for convenience
+      if (!user) {
+        try {
+          localStorage.setItem('pg_guest_address', JSON.stringify(formData));
+        } catch {}
       }
 
-      // 3. Set redirecting confirmation screen
-      setRedirecting(true);
+      const payload = {
+        customer: formData,
+        items: cartItems.map((item) => ({
+          productId: item.product?._id || item.product,
+          name: item.product?.name,
+          quantity: item.quantity,
+          colorVariantId: item.colorVariantId || null,
+          colorName: item.colorName || null,
+          sizeVariantId: item.sizeVariantId || null,
+          size: item.size || null,
+          pieceCount: item.pieceCount || null,
+          image: item.colorVariantImage || item.product?.images?.[0]?.url,
+          variantKey: item.variantKey,
+        })),
+        idempotencyKey: idempotencyKeyRef.current,
+      };
+
+      const { data } = await api.post('/payments/create-order', payload);
+
+      // Recover idempotently if this exact payment session was already paid
+      if (data?.alreadyPaid && data?.orderId) {
+        completePaidOrderUI({
+          orderId: data.orderId,
+          paymentId: data.order?.paymentGatewayPaymentId,
+          amountPaid: data.order?.totalAmount,
+        });
+        return;
+      }
+
+      // Development / sandbox fallback mode when Razorpay keys are not set yet in backend .env
+      if (data?.mode === 'test') {
+        setTestPaymentSession(data);
+        setSubmitting(false);
+        return;
+      }
+
+      // Live Razorpay Standard Checkout flow
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        throw new Error('Could not load Razorpay payment gateway. Please check your internet connection and try again.');
+      }
+
+      const options = {
+        key: data.keyId,
+        amount: data.amount,
+        currency: data.currency || 'INR',
+        name: 'PrettyGlitz',
+        description: `Order (${cartItems.length} ${cartItems.length === 1 ? 'item' : 'items'})`,
+        order_id: data.razorpayOrderId,
+        prefill: data.prefill || {
+          name: formData.name,
+          contact: `+91${String(formData.mobile).replace(/\D/g, '').slice(-10)}`,
+        },
+        theme: {
+          color: '#C4386C',
+        },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+            idempotencyKeyRef.current = 'pg_pay_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            api.post('/payments/mark-failed', {
+              paymentSessionId: data.paymentSessionId,
+              reason: 'Customer closed payment window',
+            }).catch(() => {});
+          },
+        },
+        handler: async (response) => {
+          setVerifyingPayment(true);
+          try {
+            const verifyRes = await api.post('/payments/verify', {
+              paymentSessionId: data.paymentSessionId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+
+            if (verifyRes.data?.success && verifyRes.data?.orderId) {
+              completePaidOrderUI({
+                orderId: verifyRes.data.orderId,
+                paymentId: verifyRes.data.paymentId || response.razorpay_payment_id,
+                amountPaid: verifyRes.data.amountPaid,
+              });
+            } else {
+              throw new Error('Order verification returned incomplete response.');
+            }
+          } catch (verifyErr) {
+            const handled = await pollSessionUntilConfirmed(data.paymentSessionId);
+            if (!handled) {
+              const errMsg = verifyErr.response?.data?.message || verifyErr.message || 'Payment verification failed.';
+              setErrorMessage(errMsg);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          } finally {
+            setVerifyingPayment(false);
+            setSubmitting(false);
+          }
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', (failEvent) => {
+        const desc = failEvent?.error?.description || 'Payment failed. Please try again with another UPI app or card.';
+        setSubmitting(false);
+        setErrorMessage(desc);
+        idempotencyKeyRef.current = 'pg_pay_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        api.post('/payments/mark-failed', {
+          paymentSessionId: data.paymentSessionId,
+          reason: desc,
+        }).catch(() => {});
+      });
+
+      rzp.open();
     } catch (err) {
-      console.error('[Checkout] Order submission error:', err);
-      const msg = err.response?.data?.message || err.message || 'Unable to create order. Please try again.';
+      console.error('[Checkout] Payment init error:', err);
+      const msg = err.response?.data?.message || err.message || 'Unable to start payment. Please try again.';
       setErrorMessage(msg);
+      setSubmitting(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleTestPaymentDecision = async (simulateSuccess) => {
+    if (!testPaymentSession || verifyingPayment) return;
+    setVerifyingPayment(true);
+    setErrorMessage('');
+    try {
+      const { data } = await api.post('/payments/verify', {
+        paymentSessionId: testPaymentSession.paymentSessionId,
+        simulateSuccess,
+      });
+      if (data?.success && data?.orderId) {
+        completePaidOrderUI({
+          orderId: data.orderId,
+          paymentId: data.paymentId,
+          amountPaid: data.amountPaid,
+        });
+      }
+    } catch (err) {
+      setTestPaymentSession(null);
+      idempotencyKeyRef.current = 'pg_pay_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      setErrorMessage(err.response?.data?.message || 'Payment was declined. No order was placed.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
-      setSubmitting(false);
+      setVerifyingPayment(false);
     }
   };
 
@@ -297,26 +415,31 @@ const Checkout = () => {
     color: 'var(--text)', fontSize: '0.9rem', outline: 'none', transition: 'border-color 0.2s',
   };
 
-  if (redirecting) {
+  if (orderConfirmed) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} style={{ background: 'var(--bg-card)', border: `1px solid var(--border)`, borderRadius: 24, padding: '48px 36px', maxWidth: 540, width: '100%', textAlign: 'center', boxShadow: '0 20px 60px var(--shadow)' }}>
-          <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(37,211,102,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
-            <span style={{ fontSize: '2.5rem' }}>📱</span>
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, paddingTop: 'calc(var(--nav-height, 76px) + 20px)' }}>
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} style={{ background: 'var(--bg-card)', border: `1px solid var(--border)`, borderRadius: 24, padding: '44px 32px', maxWidth: 540, width: '100%', textAlign: 'center', boxShadow: '0 20px 60px var(--shadow)' }}>
+          <div style={{ width: 76, height: 76, borderRadius: '50%', background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', color: '#10B981' }}>
+            <CheckCircle2 size={38} />
           </div>
 
-          <div style={{ display: 'inline-block', padding: '6px 16px', borderRadius: 999, background: 'rgba(201, 168, 76, 0.12)', border: '1px solid rgba(201, 168, 76, 0.25)', color: '#C9A84C', fontWeight: 700, fontSize: '0.85rem', marginBottom: 16 }}>
-            Order Request: #{createdOrderId || 'PENDING'}
+          <div style={{ display: 'inline-block', padding: '6px 16px', borderRadius: 999, background: 'rgba(201, 168, 76, 0.12)', border: '1px solid rgba(201, 168, 76, 0.25)', color: '#C9A84C', fontWeight: 700, fontSize: '0.84rem', marginBottom: 14 }}>
+            Order ID: #{createdOrderId}
           </div>
 
-          <h2 style={{ fontSize: '1.7rem', fontFamily: 'Outfit, sans-serif', fontWeight: 800, color: 'var(--text)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>
-            Almost Done!
+          <h2 style={{ fontSize: '1.65rem', fontFamily: 'Outfit, sans-serif', fontWeight: 800, color: 'var(--text)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+            Payment Successful &amp; Order Confirmed!
           </h2>
 
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem', lineHeight: 1.6, marginBottom: 24 }}>
-            Your order details are pre-filled in WhatsApp.<br />
-            <strong style={{ color: 'var(--text)' }}>Please press &quot;Send&quot; in WhatsApp to submit your order request.</strong>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.93rem', lineHeight: 1.6, marginBottom: 20 }}>
+            Thank you for shopping with PrettyGlitz! Your payment of <strong style={{ color: 'var(--text)' }}>₹{confirmedAmountPaid?.toLocaleString?.('en-IN') || confirmedAmountPaid}</strong> has been verified. Our team has received your order and sent a confirmation update to your WhatsApp.
           </p>
+
+          {confirmedPaymentId && (
+            <div style={{ marginBottom: 20, padding: '10px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Payment Reference: <strong style={{ color: 'var(--text)', fontFamily: 'monospace' }}>{confirmedPaymentId}</strong>
+            </div>
+          )}
 
           {/* Push Notification Opt-In for Live Order Tracking */}
           <div
@@ -395,67 +518,44 @@ const Checkout = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button
-              onClick={() => {
-                handleOrderPlacedCartClear();
-                navigate('/');
-              }}
-              style={{
-                width: '100%',
-                padding: '14px',
-                borderRadius: 12,
-                background: '#25D366',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '0.9rem',
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 4px 18px rgba(37,211,102,0.3)',
-              }}
-            >
-              ✓ I have sent the message (Complete Order)
-            </button>
-
             <Link
               to="/account"
-              onClick={handleOrderPlacedCartClear}
               style={{
                 width: '100%',
-                padding: '12px',
+                padding: '13px',
                 borderRadius: 12,
-                background: 'rgba(201, 168, 76, 0.1)',
-                border: '1px solid rgba(201, 168, 76, 0.25)',
-                color: '#C9A84C',
+                background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
+                color: '#FFFFFF',
                 fontWeight: 700,
-                fontSize: '0.86rem',
+                fontSize: '0.88rem',
                 textDecoration: 'none',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
+                boxShadow: '0 6px 20px rgba(196, 56, 108, 0.28)',
               }}
             >
               <Truck size={16} />
-              View My Orders & Tracking
+              View My Orders &amp; Tracking
             </Link>
 
             <button
-              onClick={() => {
-                setRedirecting(false);
-              }}
+              type="button"
+              onClick={() => navigate('/collections')}
               style={{
                 width: '100%',
                 padding: '12px',
                 borderRadius: 12,
                 background: 'transparent',
-                color: 'var(--text-secondary)',
+                color: 'var(--text)',
                 fontWeight: 600,
                 fontSize: '0.85rem',
                 border: '1px solid var(--border)',
                 cursor: 'pointer',
               }}
             >
-              ← Didn&apos;t send? Return to review details &amp; keep cart
+              Continue Shopping
             </button>
           </div>
         </motion.div>
@@ -484,7 +584,7 @@ const Checkout = () => {
           </div>
         </div>
 
-        {/* Visual Step Indicator for WhatsApp flow */}
+        {/* Visual Step Indicator for Online Payment flow */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           maxWidth: 600, margin: '0 auto 48px', position: 'relative',
@@ -499,14 +599,14 @@ const Checkout = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 1, flex: 1 }}>
             <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--bg-card)', border: '2px solid var(--border-strong)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.9rem' }}>2</div>
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>WhatsApp</span>
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Payment</span>
           </div>
 
           <div style={{ flex: 1, height: 2, background: 'var(--border-strong)', margin: '0 16px', alignSelf: 'flex-start', marginTop: 15 }} />
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 1, flex: 1 }}>
             <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--bg-card)', border: '2px solid var(--border-strong)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.9rem' }}>3</div>
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Confirm</span>
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Confirmed</span>
           </div>
         </div>
 
@@ -581,7 +681,7 @@ const Checkout = () => {
               </div>
             )}
 
-            <form id="checkout-form" onSubmit={handlePlaceOrder} style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <form id="checkout-form" onSubmit={handlePayAndPlaceOrder} style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
 
               {/* ── Scenario A: Customer has saved addresses ───────────────────────── */}
               {user && addresses.length > 0 ? (
@@ -874,7 +974,7 @@ const Checkout = () => {
                       <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', margin: 0 }}>Qty: {item.quantity}</p>
                     </div>
                     <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text)', flexShrink: 0 }}>
-                      ₹{item.product.price * item.quantity}
+                      ₹{(item.price || item.product?.price || 0) * item.quantity}
                     </div>
                   </li>
                 ))}
@@ -884,34 +984,149 @@ const Checkout = () => {
                 <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Subtotal</span>
                 <span style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>₹{getCartTotal()}</span>
               </div>
-              <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Shipping</span>
-                <span style={{ fontSize: '0.74rem', fontWeight: 600, color: '#10B981' }}>Calculated on WhatsApp</span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#10B981' }}>FREE (All-India)</span>
+              </div>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text)' }}>Total Payable</span>
+                <span style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--accent, #C4386C)', fontFamily: 'Outfit, sans-serif' }}>₹{getCartTotal()}</span>
               </div>
 
               <button
                 type="submit" form="checkout-form"
+                disabled={submitting || verifyingPayment}
                 style={{
-                  width: '100%', padding: '12px 18px', background: '#25D366', color: 'white', border: 'none', borderRadius: 10,
-                  fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer',
+                  width: '100%', padding: '13px 18px',
+                  background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
+                  color: 'white', border: 'none', borderRadius: 10,
+                  fontSize: '0.86rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em',
+                  cursor: submitting || verifyingPayment ? 'not-allowed' : 'pointer',
+                  opacity: submitting || verifyingPayment ? 0.72 : 1,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'transform 0.2s, box-shadow 0.2s',
-                  boxShadow: '0 6px 20px rgba(37,211,102,0.28)',
+                  boxShadow: '0 8px 24px rgba(196, 56, 108, 0.34)',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(37,211,102,0.38)'; e.currentTarget.style.background = '#128C7E'; }}
-                onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(37,211,102,0.28)'; e.currentTarget.style.background = '#25D366'; }}
               >
-                Place Order on WhatsApp
+                {verifyingPayment ? (
+                  <>
+                    <RefreshCw size={15} className="spin" />
+                    <span>Verifying Payment...</span>
+                  </>
+                ) : submitting ? (
+                  <>
+                    <RefreshCw size={15} className="spin" />
+                    <span>Opening Payment Gateway...</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock size={15} />
+                    <span>Proceed to Pay ₹{getCartTotal()}</span>
+                  </>
+                )}
               </button>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                <CheckCircle2 size={12} />
-                No payment required until confirmation
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                <CreditCard size={13} />
+                UPI, Cards, NetBanking &amp; Wallets supported
               </div>
             </div>
           </div>
 
         </div>
       </div>
+
+      {/* Dev/Test Payment Simulator Modal (shown only when Razorpay credentials are not yet set in backend .env) */}
+      {testPaymentSession && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(10, 8, 14, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              background: 'var(--bg-card)',
+              borderRadius: 20,
+              border: '1px solid var(--border-strong)',
+              padding: '26px 24px',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ width: 52, height: 52, borderRadius: 14, background: 'rgba(196, 56, 108, 0.12)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+              <CreditCard size={26} />
+            </div>
+            <h3 style={{ margin: '0 0 6px', fontSize: '1.25rem', fontFamily: '"Cormorant Garamond", Georgia, serif', fontWeight: 700, color: 'var(--text)' }}>
+              Test Payment Checkout
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Razorpay keys are not set in <code style={{ fontSize: '0.78rem' }}>backend/.env</code> yet, so payment runs in Test Simulation Mode. Amount verified by server: <strong>₹{testPaymentSession.amountRupees}</strong>
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                disabled={verifyingPayment}
+                onClick={() => handleTestPaymentDecision(true)}
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#10B981',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: '0.86rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {verifyingPayment ? 'Confirming Order...' : 'Simulate Payment Success'}
+              </button>
+              <button
+                type="button"
+                disabled={verifyingPayment}
+                onClick={() => handleTestPaymentDecision(false)}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  background: 'rgba(239, 68, 68, 0.08)',
+                  color: '#EF4444',
+                  fontWeight: 600,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Simulate Payment Failed
+              </button>
+              <button
+                type="button"
+                disabled={verifyingPayment}
+                onClick={() => setTestPaymentSession(null)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border)',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 600,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Address Add / Edit Modal */}
       <AddressModal
