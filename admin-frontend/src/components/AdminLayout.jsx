@@ -520,7 +520,7 @@ const AdminLayout = ({ children }) => {
                               }
                               setIsNotifOpen(false);
                               if (notif.orderId) {
-                                navigate(`/orders?id=${notif.orderId}`);
+                                navigate(`/order/${encodeURIComponent(String(notif.orderId).toLowerCase())}`);
                               }
                             }}
                             style={{

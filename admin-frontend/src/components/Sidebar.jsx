@@ -182,7 +182,10 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
               {group.label}
             </p>
             {group.items.map(({ to, label, Icon }) => {
-              const isActive = location.pathname === to || (to !== '/dashboard' && location.pathname.startsWith(to));
+              const isActive =
+                location.pathname === to ||
+                (to !== '/dashboard' && location.pathname.startsWith(to)) ||
+                (to === '/orders' && location.pathname.startsWith('/order/'));
               return (
                 <NavLink
                   key={to}

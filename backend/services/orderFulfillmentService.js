@@ -12,16 +12,36 @@ const whatsappService = require('./whatsappService');
 const razorpayService = require('./razorpayService');
 
 /**
- * Generates a cryptographically unique Order ID with collision checks.
+ * Generates sequential yearly Order IDs in `PG-YYYY-0000` format (starting at 0001).
+ * Automatically reclaims the lowest deleted/missing slot if an order is deleted from DB.
  */
 const generateOrderId = async () => {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const hex = crypto.randomBytes(3).toString('hex').toUpperCase();
-    const id = `PG-${hex}-${Date.now().toString().slice(-4)}`;
-    const exists = await Order.findOne({ orderId: id }).lean();
-    if (!exists) return id;
+  const year = new Date().getFullYear();
+  const prefix = `PG-${year}-`;
+  const regex = new RegExp(`^PG-${year}-(\\d+)$`);
+
+  const existing = await Order.find({ orderId: { $regex: regex } })
+    .select('orderId -_id')
+    .lean();
+
+  const usedNumbers = new Set();
+  for (const doc of existing) {
+    const match = String(doc.orderId || '').match(regex);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!Number.isNaN(num) && num >= 1) {
+        usedNumbers.add(num);
+      }
+    }
   }
-  return `PG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+  let nextNum = 1;
+  while (usedNumbers.has(nextNum)) {
+    nextNum += 1;
+  }
+
+  const padded = String(nextNum).padStart(4, '0');
+  return `${prefix}${padded}`;
 };
 
 /**
@@ -532,13 +552,25 @@ const finalizePaidOrder = async ({
       stockRestored: false,
     };
 
-    let createdOrder;
-    if (useTransaction && session) {
-      const [created] = await Order.create([orderPayload], { session });
-      createdOrder = created;
-      await session.commitTransaction();
-    } else {
-      createdOrder = await Order.create(orderPayload);
+    let createdOrder = null;
+    for (let idAttempt = 0; idAttempt < 5; idAttempt++) {
+      try {
+        if (useTransaction && session) {
+          const [created] = await Order.create([orderPayload], { session });
+          createdOrder = created;
+          await session.commitTransaction();
+        } else {
+          createdOrder = await Order.create(orderPayload);
+        }
+        break;
+      } catch (createErr) {
+        const isOrderIdCollision = createErr?.code === 11000 && createErr?.keyPattern?.orderId;
+        if (isOrderIdCollision && idAttempt < 4) {
+          orderPayload.orderId = await generateOrderId();
+          continue;
+        }
+        throw createErr;
+      }
     }
 
     // Persist final PAID state on PaymentTransaction
@@ -585,7 +617,9 @@ const finalizePaidOrder = async ({
         },
         read: false,
       });
-    } catch {}
+    } catch (notifErr) {
+      console.error('[Fulfillment] Notification.create failed:', notifErr.message);
+    }
 
     try {
       emitToAdmin('new_order', { orderId: createdOrder.orderId, totalAmount: createdOrder.totalAmount });
@@ -595,10 +629,12 @@ const finalizePaidOrder = async ({
         icon: '/pretty-glitz-logo.png',
         data: {
           orderId: createdOrder.orderId,
-          url: `/orders?id=${createdOrder.orderId}`,
+          url: `/order/${String(createdOrder.orderId || '').toLowerCase()}`,
         },
-      });
-    } catch {}
+      }).catch((pushErr) => console.warn('[Fulfillment] sendPushToAllAdmins warning:', pushErr?.message));
+    } catch (pushOuterErr) {
+      console.warn('[Fulfillment] Admin push dispatch warning:', pushOuterErr.message);
+    }
 
     // 3. Customer WhatsApp Order Confirmation via Cloud API
     try {

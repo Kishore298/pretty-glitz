@@ -723,23 +723,23 @@ select.admin-input option:checked,
 }
 
 @media (max-width: 900px) {
-
-  /* Orders split layout on tablet / mobile */
-  .orders-split-grid {
+  .orders-desktop-table {
+    display: none !important;
+  }
+  .orders-mobile-list {
+    display: flex !important;
+  }
+  .order-modal-grid {
     grid-template-columns: 1fr !important;
-    gap: 14px !important;
-    min-height: auto !important;
   }
+}
 
-  .orders-list-col {
-    grid-column: span 1 / -1 !important;
-    width: 100% !important;
+@media (min-width: 901px) {
+  .orders-desktop-table {
+    display: block !important;
   }
-
-  .orders-details-col {
-    grid-column: span 1 / -1 !important;
-    width: 100% !important;
-    position: static !important;
+  .orders-mobile-list {
+    display: none !important;
   }
 }
 

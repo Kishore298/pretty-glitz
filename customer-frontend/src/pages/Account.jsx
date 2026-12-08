@@ -569,11 +569,28 @@ const Account = () => {
                     return (
                       <div
                         key={ord._id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => navigate(`/orders/${encodeURIComponent(ord.orderId)}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigate(`/orders/${encodeURIComponent(ord.orderId)}`);
+                          }
+                        }}
                         style={{
                           background: isDark ? 'rgba(255, 255, 255, 0.025)' : '#FAF8F5',
                           border: '1px solid var(--border)',
                           borderRadius: 14,
                           padding: '16px 18px',
+                          cursor: 'pointer',
+                          transition: 'border-color 0.18s ease, transform 0.18s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = 'var(--accent, #C4386C)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = 'var(--border)';
                         }}
                       >
                         <div
@@ -631,11 +648,12 @@ const Account = () => {
                                 letterSpacing: '0.04em',
                               }}
                             >
-                              {ord.status.replace('_', ' ')}
+                              {ord.status === 'PENDING_WHATSAPP' ? 'Awaiting Confirmation' : ord.status.replace('_', ' ')}
                             </span>
                             <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
                               ₹{ord.totalAmount}
                             </span>
+                            <ChevronRight size={15} style={{ color: 'var(--text-muted)' }} />
                           </div>
                         </div>
 
@@ -684,7 +702,10 @@ const Account = () => {
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => handleCopyTracking(ord.trackingId)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCopyTracking(ord.trackingId);
+                                    }}
                                     title="Copy Tracking ID"
                                     style={{
                                       background: copiedId === ord.trackingId ? 'rgba(16, 185, 129, 0.15)' : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'),
@@ -718,6 +739,7 @@ const Account = () => {
                               href={`https://stcourier.com/track?tracking_no=${encodeURIComponent(ord.trackingId)}`}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',

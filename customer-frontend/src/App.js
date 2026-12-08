@@ -25,6 +25,7 @@ const Wishlist    = lazy(() => import('./pages/Wishlist'));
 const Login       = lazy(() => import('./pages/Login'));
 const Register    = lazy(() => import('./pages/Register'));
 const Account     = lazy(() => import('./pages/Account'));
+const OrderDetail = lazy(() => import('./pages/OrderDetail'));
 const Policies    = lazy(() => import('./pages/Policies'));
 
 // Premium fallback loader
@@ -104,6 +105,8 @@ function App() {
                         <Route path="/login"                   element={<Login />} />
                         <Route path="/register"               element={<Register />} />
                         <Route path="/account"                element={<Account />} />
+                        <Route path="/order/:orderId"         element={<OrderDetail />} />
+                        <Route path="/orders/:orderId"        element={<OrderDetail />} />
                         <Route path="/track-order"            element={<Navigate to="/account" replace />} />
 
                         {/* ── Customer Policy & Care Routes ── */}

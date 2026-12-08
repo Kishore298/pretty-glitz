@@ -5,20 +5,22 @@ const {
   createOrder,
   getOrders,
   getOrderById,
+  getMyOrderById,
   trackOrderPublic,
   getMyOrders,
   updateOrderStatus,
   resendWhatsAppOrderMessage,
 } = require('../controllers/orderController');
 
-// Customer places order request
+// Customer places order request (disabled - payment required)
 router.post('/', createOrder);
 
-// Customer view their own orders
+// Customer views only their own orders and single order details
 router.get('/my-orders', protectCustomer, getMyOrders);
+router.get('/my-orders/:orderId', protectCustomer, getMyOrderById);
 
-// Public Order Tracking (used by customers & push notification links)
-router.get('/track/:orderId', trackOrderPublic);
+// Owner-protected Order Tracking endpoint
+router.get('/track/:orderId', protectCustomer, trackOrderPublic);
 
 // Admin Order Management
 router.get('/', protectAdmin, getOrders);

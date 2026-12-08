@@ -97,6 +97,10 @@ export const SocketProvider = ({ children }) => {
     }
   }, [soundEnabled, getAudioContext]);
 
+  const lastKnownNotifIdRef = useRef(null);
+  const hasCompletedInitialPollRef = useRef(false);
+  const isPollingRef = useRef(false);
+
   // Fetch persistent notifications
   const fetchNotifications = useCallback(async () => {
     if (!admin) return;
@@ -105,6 +109,10 @@ export const SocketProvider = ({ children }) => {
       if (res.data && res.data.notifications) {
         setNotifications(res.data.notifications);
         setUnreadCount(res.data.unreadCount || 0);
+        if (!hasCompletedInitialPollRef.current) {
+          lastKnownNotifIdRef.current = res.data.notifications[0]?._id || null;
+          hasCompletedInitialPollRef.current = true;
+        }
       }
     } catch (err) {
       console.warn('[SocketContext] Failed to fetch notifications:', err.message);
@@ -312,9 +320,6 @@ export const SocketProvider = ({ children }) => {
     }
   }, [admin, fetchNotifications]);
 
-  const lastKnownNotifIdRef = useRef(null);
-  const isPollingRef = useRef(false);
-
   // Core HTTP Polling Handler
   const pollNotifications = useCallback(async () => {
     if (!admin || isPollingRef.current) return;
@@ -328,10 +333,11 @@ export const SocketProvider = ({ children }) => {
       const res = await api.get('/notifications/unread-count');
       if (res.data) {
         const { unreadCount: serverUnread, latestNotificationId, latestNotification } = res.data;
+        const wasInitialized = hasCompletedInitialPollRef.current;
+        hasCompletedInitialPollRef.current = true;
 
-        // If unread count or latest notification changed, fetch recent notifications
+        // If a brand-new notification arrived (works even when DB started empty with 0 notifications!)
         if (latestNotificationId && latestNotificationId !== lastKnownNotifIdRef.current) {
-          const isInitial = lastKnownNotifIdRef.current === null;
           lastKnownNotifIdRef.current = latestNotificationId;
 
           // Fetch full recent notifications
@@ -341,8 +347,8 @@ export const SocketProvider = ({ children }) => {
             setUnreadCount(fullRes.data.unreadCount || serverUnread || 0);
           }
 
-          // Trigger audible chime and toast alert if it's a new incoming order (not on initial page load)
-          if (!isInitial && latestNotification) {
+          // Trigger audible chime and toast alert for any new incoming order after initial baseline
+          if (wasInitialized && latestNotification) {
             if (latestNotification.type === 'NEW_ORDER_REQUEST' || latestNotification.orderId) {
               playChime();
               setLatestOrderAlert(latestNotification.data || { orderId: latestNotification.orderId });
@@ -359,7 +365,10 @@ export const SocketProvider = ({ children }) => {
                   <div
                     onClick={() => {
                       toast.dismiss(t.id);
-                      window.location.href = `/orders?id=${latestNotification.orderId || ''}`;
+                      const targetPath = latestNotification.orderId
+                        ? `/order/${String(latestNotification.orderId).toLowerCase()}`
+                        : '/orders';
+                      window.location.href = targetPath;
                     }}
                     style={{
                       background: 'linear-gradient(135deg, #1C1929, #251D3A)',
@@ -471,6 +480,7 @@ export const SocketProvider = ({ children }) => {
     if (!admin) {
       setIsConnected(false);
       lastKnownNotifIdRef.current = null;
+      hasCompletedInitialPollRef.current = false;
       return;
     }
 

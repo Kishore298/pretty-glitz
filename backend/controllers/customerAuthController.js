@@ -23,15 +23,7 @@ const sanitizeUser = (user) => ({
   createdAt: user.createdAt,
 });
 
-// ─── Send OTP via WhatsApp Cloud API (6-digit OTP + temporary 123456 test login) ──
-
-const isTestOtpAllowed = () => {
-  if (process.env.ALLOW_TEST_OTP === 'true') return true;
-  if (process.env.ALLOW_TEST_OTP === 'false') return false;
-  return process.env.NODE_ENV !== 'production';
-};
-
-const getTestOtpCode = () => (process.env.TEST_OTP_CODE || '123456').trim();
+// ─── Send OTP via Meta WhatsApp Cloud API (Live 6-digit OTP) ──────────────────
 
 /**
  * POST /api/customer/auth/send-otp
@@ -77,7 +69,7 @@ const sendOtp = async (req, res) => {
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
 
     // Store in OtpToken
-    await OtpToken.create({
+    const otpDoc = await OtpToken.create({
       identifier: cleanMobile,
       hashedOtp,
       attempts: 0,
@@ -85,20 +77,22 @@ const sendOtp = async (req, res) => {
       expiresAt,
     });
 
-    // Send via WhatsApp Cloud API service
-    const dispatchResult = await sendWhatsAppOtp(cleanMobile, rawOtp);
-    const testOtpEnabled = isTestOtpAllowed();
+    // Send via WhatsApp Cloud API service (rollback token if provider fails so retry isn't blocked by 429)
+    let dispatchResult;
+    try {
+      dispatchResult = await sendWhatsAppOtp(cleanMobile, rawOtp);
+    } catch (sendErr) {
+      await OtpToken.deleteOne({ _id: otpDoc._id }).catch(() => {});
+      throw sendErr;
+    }
 
     return res.status(200).json({
       success: true,
       channel: 'whatsapp',
       otpLength: 6,
-      message: testOtpEnabled
-        ? `6-digit OTP sent to your WhatsApp number. Temporary test OTP ${getTestOtpCode()} is also active.`
-        : '6-digit verification OTP sent successfully to your WhatsApp number.',
+      message: '6-digit verification OTP sent successfully to your WhatsApp number.',
       cooldownSeconds: 30,
       simulated: dispatchResult.simulated || false,
-      testOtpEnabled,
     });
   } catch (err) {
     console.error('[customerAuth] sendOtp error:', err);
@@ -130,38 +124,31 @@ const verifyOtp = async (req, res) => {
 
     let isValid = false;
 
-    // 1. Temporary 6-digit test OTP check (123456)
-    if (isTestOtpAllowed() && cleanOtp === getTestOtpCode()) {
-      isValid = true;
-    } else {
-      // 2. Check database stored 6-digit OTP token from WhatsApp Cloud API dispatch
-      const activeToken = await OtpToken.findOne({
-        identifier: cleanMobile,
-        isVerified: false,
-        expiresAt: { $gt: new Date() },
-      }).sort({ createdAt: -1 });
+    // Validate 6-digit OTP against hashed OtpToken dispatched via WhatsApp Cloud API
+    const activeToken = await OtpToken.findOne({
+      identifier: cleanMobile,
+      isVerified: false,
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
 
-      if (activeToken) {
-        if (activeToken.attempts >= 5) {
-          return res.status(429).json({ message: 'Too many incorrect attempts. Please request a new OTP.' });
-        }
-        const isMatch = await bcrypt.compare(cleanOtp, activeToken.hashedOtp);
-        if (isMatch) {
-          isValid = true;
-          activeToken.isVerified = true;
-          await activeToken.save();
-        } else {
-          activeToken.attempts += 1;
-          await activeToken.save();
-        }
+    if (activeToken) {
+      if (activeToken.attempts >= 5) {
+        return res.status(429).json({ message: 'Too many incorrect attempts. Please request a new OTP.' });
+      }
+      const isMatch = await bcrypt.compare(cleanOtp, activeToken.hashedOtp);
+      if (isMatch) {
+        isValid = true;
+        activeToken.isVerified = true;
+        await activeToken.save();
+      } else {
+        activeToken.attempts += 1;
+        await activeToken.save();
       }
     }
 
     if (!isValid) {
       return res.status(400).json({
-        message: isTestOtpAllowed()
-          ? `Invalid 6-digit OTP code. Enter the WhatsApp OTP or temporary test code ${getTestOtpCode()}.`
-          : 'Invalid or expired 6-digit OTP code. Please try again.',
+        message: 'Invalid or expired 6-digit OTP code. Please try again.',
       });
     }
 

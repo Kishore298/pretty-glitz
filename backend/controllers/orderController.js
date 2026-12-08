@@ -140,12 +140,33 @@ const getOrderById = async (req, res) => {
   }
 };
 
-// ─── GET /api/orders/track/:orderId (Public Customer Order Tracking) ──────────
-const trackOrderPublic = async (req, res) => {
+// Helper: Verifies whether the authenticated customer owns the target order
+const isOrderOwnedByCustomer = (order, reqUser) => {
+  if (!order || !reqUser) return false;
+  const reqUserId = reqUser.userId ? reqUser.userId.toString() : null;
+  const orderUserId = order.userId ? order.userId.toString() : null;
+  if (reqUserId && orderUserId && reqUserId === orderUserId) {
+    return true;
+  }
+  const reqMobile = String(reqUser.mobile || '').replace(/\D/g, '').slice(-10);
+  const orderMobile = String(order.customer?.mobile || '').replace(/\D/g, '').slice(-10);
+  if (reqMobile && orderMobile && reqMobile === orderMobile) {
+    return true;
+  }
+  return false;
+};
+
+// ─── GET /api/orders/my-orders/:orderId (Customer fetches single owned order) ─
+const getMyOrderById = async (req, res) => {
   try {
+    const reqUser = req.user;
+    if (!reqUser?.userId) {
+      return res.status(401).json({ success: false, message: 'Authentication required to view order details.' });
+    }
+
     const { orderId } = req.params;
     if (!orderId) {
-      return res.status(400).json({ message: 'Order ID is required.' });
+      return res.status(400).json({ success: false, message: 'Order ID is required.' });
     }
 
     const cleanId = orderId.trim().toUpperCase();
@@ -154,15 +175,27 @@ const trackOrderPublic = async (req, res) => {
 
     const order = await Order.findOne(query).lean();
     if (!order) {
-      return res.status(404).json({ message: 'Order not found.' });
+      return res.status(404).json({ success: false, message: 'Order not found.' });
     }
 
-    // Return tracking information safely
+    if (!isOrderOwnedByCustomer(order, reqUser)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. You can only view details for your own orders.',
+      });
+    }
+
     return res.status(200).json({
       success: true,
       order: {
+        _id: order._id,
         orderId: order.orderId,
         status: order.status,
+        paymentStatus: order.paymentStatus || 'PENDING',
+        paymentMethod: order.paymentMethod || null,
+        paymentGatewayPaymentId: order.paymentGatewayPaymentId || null,
+        paidAt: order.paidAt || null,
+        totalAmount: order.totalAmount,
         trackingId: order.trackingId || '',
         courierPartner: order.courierPartner || 'ST Courier',
         trackingUrl: order.trackingId
@@ -170,28 +203,41 @@ const trackOrderPublic = async (req, res) => {
               ? `https://www.bluedart.com/tracking?trackNo=${order.trackingId}`
               : `https://stcourier.com/track?tracking_no=${order.trackingId}`)
           : '',
-        confirmedAt: order.confirmedAt,
-        processingAt: order.processingAt,
-        dispatchedAt: order.dispatchedAt,
-        deliveredAt: order.deliveredAt,
+        confirmedAt: order.confirmedAt || null,
+        processingAt: order.processingAt || null,
+        dispatchedAt: order.dispatchedAt || null,
+        deliveredAt: order.deliveredAt || null,
+        cancelledAt: order.cancelledAt || null,
         createdAt: order.createdAt,
-        totalAmount: order.totalAmount,
-        customerName: order.customer?.name || 'Valued Customer',
-        customerCity: order.customer?.city || '',
+        customer: {
+          name: order.customer?.name || 'Customer',
+          mobile: order.customer?.mobile || '',
+          address: order.customer?.address || '',
+          city: order.customer?.city || '',
+          pincode: order.customer?.pincode || '',
+          notes: order.customer?.notes || '',
+        },
         items: (order.items || []).map((item) => ({
+          product: item.product || null,
           name: item.name,
           quantity: item.quantity,
           price: item.price,
           image: item.image,
           size: item.size,
           colorName: item.colorName,
+          pieceCount: item.pieceCount,
         })),
       },
     });
   } catch (err) {
-    console.error('[Orders] trackOrderPublic error:', err);
-    return res.status(500).json({ message: 'Failed to retrieve order tracking details.' });
+    console.error('[Orders] getMyOrderById error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve order details.' });
   }
+};
+
+// ─── GET /api/orders/track/:orderId (Owner-Only Customer Order Tracking) ───────
+const trackOrderPublic = async (req, res) => {
+  return getMyOrderById(req, res);
 };
 
 // Helper: Automatically check stock levels and toggle inStock to false if 0
@@ -284,10 +330,14 @@ const checkAndUpdateOutOfStock = async (productId) => {
 const getMyOrders = async (req, res) => {
   try {
     const userId = req.user?.userId || extractUserId(req);
+    const cleanMobile = String(req.user?.mobile || '').replace(/\D/g, '').slice(-10);
     if (!userId) {
       return res.status(401).json({ message: 'Authentication required to view orders.' });
     }
-    const orders = await Order.find({ userId }).sort({ createdAt: -1 }).lean();
+    const query = cleanMobile
+      ? { $or: [{ userId }, { 'customer.mobile': cleanMobile }, { 'customer.mobile': `+91${cleanMobile}` }] }
+      : { userId };
+    const orders = await Order.find(query).sort({ createdAt: -1 }).lean();
     return res.status(200).json({ orders });
   } catch (err) {
     console.error('[Orders] getMyOrders error:', err);
@@ -421,7 +471,7 @@ const updateOrderStatus = async (req, res) => {
           {
             title: pushTitle,
             body: pushBody,
-            url: `/track-order?id=${order.orderId}`,
+            url: `/orders/${order.orderId}`,
             orderId: order.orderId,
             type: 'order_status_update',
             icon: '/pretty-glitz-logo.png',
@@ -575,6 +625,7 @@ module.exports = {
   createOrder,
   getOrders,
   getOrderById,
+  getMyOrderById,
   trackOrderPublic,
   getMyOrders,
   updateOrderStatus,

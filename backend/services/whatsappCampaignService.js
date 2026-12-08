@@ -1,5 +1,5 @@
 const https = require('https');
-const { normalizeWhatsAppPhone, buildTemplatePayload } = require('./whatsappService');
+const { normalizeWhatsAppPhone, buildTemplatePayload, appendSupportInfo } = require('./whatsappService');
 
 /**
  * WhatsApp Campaign Service
@@ -19,6 +19,12 @@ const sendWhatsAppMessage = async ({ to, message, imageUrl, templateName }) => {
   // Sanitize phone number to E.164 international digits (defaults 10-digit Indian numbers to 91...)
   const cleanPhone = normalizeWhatsAppPhone(to);
   const chosenTemplate = (templateName || process.env.WHATSAPP_CAMPAIGN_TEMPLATE_NAME || '').trim();
+  const campaignLang = (
+    process.env.WHATSAPP_CAMPAIGN_TEMPLATE_LANGUAGE ||
+    process.env.WHATSAPP_TEMPLATE_LANGUAGE ||
+    'en'
+  ).trim();
+  const textWithSupport = appendSupportInfo(message);
 
   if (token && phoneId && cleanPhone) {
     return new Promise((resolve) => {
@@ -29,7 +35,7 @@ const sendWhatsAppMessage = async ({ to, message, imageUrl, templateName }) => {
           recipient_type: 'individual',
           to: cleanPhone,
           type: 'template',
-          template: buildTemplatePayload(chosenTemplate, [message]),
+          template: buildTemplatePayload(chosenTemplate, [message], { languageCode: campaignLang }),
         });
       } else if (imageUrl && imageUrl.trim()) {
         payload = JSON.stringify({
@@ -39,7 +45,7 @@ const sendWhatsAppMessage = async ({ to, message, imageUrl, templateName }) => {
           type: 'image',
           image: {
             link: imageUrl.trim(),
-            caption: message,
+            caption: textWithSupport,
           },
         });
       } else {
@@ -50,7 +56,7 @@ const sendWhatsAppMessage = async ({ to, message, imageUrl, templateName }) => {
           type: 'text',
           text: {
             preview_url: true,
-            body: message,
+            body: textWithSupport,
           },
         });
       }

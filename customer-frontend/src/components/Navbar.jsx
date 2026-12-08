@@ -122,8 +122,8 @@ const Navbar = () => {
       try {
         const { data } = await api.get('/products');
         const lowerQuery = searchQuery.toLowerCase();
-        const filtered = data.filter(p => 
-          p.name.toLowerCase().includes(lowerQuery) || 
+        const filtered = data.filter(p =>
+          p.name.toLowerCase().includes(lowerQuery) ||
           (p.category && p.category.toLowerCase().includes(lowerQuery)) ||
           (p.subcategoryId?.name && p.subcategoryId.name.toLowerCase().includes(lowerQuery))
         );
@@ -552,10 +552,10 @@ const Navbar = () => {
                   style={linkStyle(`/category/${name}`)}
                   onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text)')}
                   onMouseLeave={(e) =>
-                    (e.currentTarget.style.color =
-                      decodeURIComponent(pathname) === `/category/${name}`
-                        ? 'var(--accent)'
-                        : 'var(--text-secondary)')
+                  (e.currentTarget.style.color =
+                    decodeURIComponent(pathname) === `/category/${name}`
+                      ? 'var(--accent)'
+                      : 'var(--text-secondary)')
                   }
                 >
                   {name}
@@ -586,14 +586,14 @@ const Navbar = () => {
               <div style={{ position: 'relative' }}>
                 <button
                   onClick={() => setSearchOpen(!searchOpen)}
-                  style={{...iconBtnStyle, background: searchOpen ? 'var(--text)' : iconBtnStyle.background, color: searchOpen ? 'var(--bg)' : 'var(--text)' }}
+                  style={{ ...iconBtnStyle, background: searchOpen ? 'var(--text)' : iconBtnStyle.background, color: searchOpen ? 'var(--bg)' : 'var(--text)' }}
                   title="Search products"
                   aria-label="Open search"
                   className="search-toggle-btn"
                 >
                   {searchOpen ? <X size={17} /> : <Search size={17} />}
                 </button>
-                
+
                 {/* Desktop Search Dropdown */}
                 <style>{`
                   .desktop-search-dropdown {
@@ -705,8 +705,8 @@ const Navbar = () => {
                                 padding: '10px 20px', textDecoration: 'none',
                                 transition: 'background 0.15s',
                               }}
-                              onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-secondary)'}
-                              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                                onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-secondary)'}
+                                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                               >
                                 <div style={{ width: 40, height: 40, borderRadius: 6, background: 'var(--bg-secondary)', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                   {product.images && product.images[0] ? (

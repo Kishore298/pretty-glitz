@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ShieldCheck,
   RotateCcw,
-  Sparkles,
   Edit2,
   CheckCircle,
   AlertCircle,
@@ -14,11 +13,9 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 
 const Login = () => {
   const { user, sendOtp, verifyOtp } = useContext(AuthContext);
-  const { isDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,7 +63,7 @@ const Login = () => {
       if (res.success) {
         setStep('otp');
         setCooldown(30);
-        setSuccessMsg(res.message || '6-digit WhatsApp OTP sent! Temporary test OTP: 123456.');
+        setSuccessMsg(res.message || '6-digit verification OTP sent to your WhatsApp!');
       } else {
         setError(res.message || 'Failed to send OTP. Please try again.');
       }
@@ -94,7 +91,7 @@ const Login = () => {
       if (res.success) {
         navigate(from, { replace: true });
       } else {
-        setError(res.message || 'Invalid 6-digit OTP code. Try entering 123456.');
+        setError(res.message || 'Invalid 6-digit OTP code. Please try again.');
       }
     } catch {
       setError('Verification error. Please try again.');
@@ -112,7 +109,7 @@ const Login = () => {
       const res = await sendOtp(cleanMobile);
       if (res.success) {
         setCooldown(30);
-        setSuccessMsg('A new 6-digit OTP has been sent. Temporary test code: 123456.');
+        setSuccessMsg('A new 6-digit OTP has been sent to your WhatsApp number.');
       } else {
         setError(res.message || 'Could not resend OTP.');
       }
@@ -339,24 +336,6 @@ const Login = () => {
                   />
                 </div>
 
-                {/* Test OTP notice */}
-                <div
-                  style={{
-                    background: 'rgba(223, 184, 71, 0.1)',
-                    border: '1px solid rgba(223, 184, 71, 0.3)',
-                    borderRadius: 10,
-                    padding: '8px 12px',
-                    fontSize: '0.76rem',
-                    color: isDark ? '#E5C35A' : '#926C00',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Sparkles size={14} style={{ flexShrink: 0 }} />
-                  <span>Temporary test login: 6-digit OTP <strong>123456</strong> is accepted.</span>
-                </div>
-
                 <button
                   type="submit"
                   disabled={loading || mobile.replace(/\D/g, '').length < 10}
@@ -458,7 +437,7 @@ const Login = () => {
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="123456"
+                    placeholder="••••••"
                     style={{
                       width: '100%',
                       background: 'var(--bg-main)',
@@ -473,26 +452,6 @@ const Login = () => {
                       outline: 'none',
                     }}
                   />
-                </div>
-
-                {/* Test OTP Quick Fill Button */}
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => setOtp('123456')}
-                    style={{
-                      background: 'rgba(196, 56, 108, 0.08)',
-                      border: '1px dashed var(--accent, #C4386C)',
-                      borderRadius: 999,
-                      padding: '4px 14px',
-                      fontSize: '0.76rem',
-                      fontWeight: 600,
-                      color: 'var(--accent, #C4386C)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ⚡ Auto-fill Test OTP (123456)
-                  </button>
                 </div>
 
                 {/* Resend timer */}
