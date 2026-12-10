@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { MapPin, Mail, Send } from 'lucide-react';
 import api from '../utils/api';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 import { getWhatsAppUrl, BRAND_EMAIL, WHATSAPP_DISPLAY_NUMBER } from '../config/constants';
 
 const Footer = () => {
@@ -86,7 +86,11 @@ const Footer = () => {
               {/* Brand Logo - high detailing, prominent footer presence per client request */}
               <img
                 src={logoImg}
-                alt="PrettyGlitz Logo"
+                alt=""
+                width={73}
+                height={76}
+                loading="lazy"
+                decoding="async"
                 style={{
                   height: 76,
                   width: 'auto',
@@ -147,6 +151,7 @@ const Footer = () => {
                     <button
                       type="submit"
                       disabled={submitting}
+                      aria-label="Subscribe to newsletter"
                       style={{
                         padding: '11px 16px', borderRadius: '0 12px 12px 0',
                         background: 'var(--accent-gradient)', border: 'none',

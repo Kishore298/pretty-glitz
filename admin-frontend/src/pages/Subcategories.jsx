@@ -18,6 +18,7 @@ import PageWrapper from '../components/PageWrapper';
 import PageHeader from '../components/PageHeader';
 import EmptyState from '../components/EmptyState';
 import { SkeletonCategories } from '../components/SkeletonLoader';
+import { optimizeImageUrl } from '../utils/cloudinary';
 import toast from 'react-hot-toast';
 
 const CATEGORIES = [
@@ -31,21 +32,6 @@ const flowerGradients = [
   { from: 'rgba(201, 168, 76, 0.26)', to: 'rgba(184, 134, 11, 0.1)', accent: '#C9A84C' },
   { from: 'rgba(16, 185, 129, 0.22)', to: 'rgba(201, 168, 76, 0.08)', accent: '#10B981' },
 ];
-
-const optimizeImageUrl = (url, opts = {}) => {
-  if (!url || !url.includes('cloudinary.com')) return url;
-  const parts = url.split('/upload/');
-  if (parts.length !== 2) return url;
-  const transforms = ['f_auto', 'q_auto'];
-  if (typeof opts === 'number') {
-    transforms.push(`w_${opts}`);
-  } else if (typeof opts === 'object') {
-    if (opts.width) transforms.push(`w_${opts.width}`);
-    if (opts.height) transforms.push(`h_${opts.height}`);
-    if (opts.crop) transforms.push(`c_${opts.crop}`);
-  }
-  return `${parts[0]}/upload/${transforms.join(',')}/${parts[1]}`;
-};
 
 const Subcategories = () => {
   const [selectedCategory, setSelectedCategory] = useState('Designer Glass Bangles');

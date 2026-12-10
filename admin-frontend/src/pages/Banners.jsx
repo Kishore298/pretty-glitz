@@ -663,6 +663,7 @@ const Banners = () => {
                     value={desktopImage}
                     onChange={setDesktopImage}
                     placeholder="Upload Desktop Banner"
+                    preset="banner"
                   />
                 </div>
 
@@ -681,6 +682,7 @@ const Banners = () => {
                     value={mobileImage}
                     onChange={setMobileImage}
                     placeholder="Upload Mobile Banner"
+                    preset="banner"
                   />
                 </div>
               </div>

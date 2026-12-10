@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { CartContext } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
-import { optimizeImageUrl } from '../utils/cloudinary';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import { ShoppingBag, Plus, Minus, Sparkles, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getProductUrl } from '../utils/urlHelper';
 import { sortSizesAscending } from '../utils/sizeHelper';
 import ProductImageModal from './ProductImageModal';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const ProductCard = ({ product, showVariants = false }) => {
   const { isDark } = useTheme();
@@ -161,7 +161,9 @@ const ProductCard = ({ product, showVariants = false }) => {
           {currentImage ? (
             <img
               src={optimizeImageUrl(currentImage.url, 400)}
-              alt={product.name}
+              srcSet={getResponsiveImageSrcSet(currentImage.url, [240, 400, 600])}
+              sizes="(max-width: 640px) 48vw, 280px"
+              alt={`${product.name} showcase`}
               loading="lazy"
               decoding="async"
               onError={(e) => {
@@ -321,6 +323,8 @@ const ProductCard = ({ product, showVariants = false }) => {
               position: 'absolute',
               bottom: 6,
               right: 8,
+              minWidth: 28,
+              minHeight: 28,
               background: 'transparent',
               backgroundColor: 'transparent',
               border: 'none',

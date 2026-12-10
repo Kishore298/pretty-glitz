@@ -7,7 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import { CartContext } from '../context/CartContext';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 /**
  * WishlistItemRow - Sleek, horizontally compact card for Wishlist items

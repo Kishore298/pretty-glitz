@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, ArrowRight, ArrowLeft, Lock, AlertCircle } from 'lucide-react';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const Cart = () => {
   const { cartItems, updateQuantity, removeFromCart, getCartTotal, validateCartStock } = useContext(CartContext);

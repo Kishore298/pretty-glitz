@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import Sidebar from './Sidebar';
 import { useSocket } from '../context/SocketContext';
+import { getStorefrontUrl } from '../config/constants';
 
 const AdminLayout = ({ children }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -692,7 +693,7 @@ const AdminLayout = ({ children }) => {
 
               {/* Quick Store Link */}
               <a
-                href="http://localhost:3000"
+                href={getStorefrontUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="admin-shop-btn"

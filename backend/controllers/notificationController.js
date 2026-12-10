@@ -1,4 +1,6 @@
+const jwt = require('jsonwebtoken');
 const Notification = require('../models/Notification');
+const Order = require('../models/Order');
 const PushSubscription = require('../models/PushSubscription');
 const FcmToken = require('../models/FcmToken');
 const BroadcastNotification = require('../models/BroadcastNotification');
@@ -263,39 +265,70 @@ const saveFcmToken = async (req, res) => {
 // ─── POST /api/notifications/customer-fcm-token (Register Customer FCM Token) ──
 const saveCustomerFcmToken = async (req, res) => {
   try {
-    const { token, mobile, orderId, deviceInfo } = req.body;
-    if (!token) {
+    const { token, orderId, deviceInfo } = req.body;
+    if (!token || typeof token !== 'string') {
       return res.status(400).json({ message: 'FCM registration token is required.' });
     }
 
-    const agent = deviceInfo || req.headers['user-agent'] || '';
-    const userId = req.user?.id || req.user?.userId || null;
+    // Extract verified customer identity from Authorization header when logged in
+    let verifiedUser = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+        if (decoded && decoded.role === 'customer' && decoded.userId) {
+          verifiedUser = decoded;
+        }
+      } catch {
+        // Invalid/expired token — treat as unauthenticated guest
+      }
+    }
 
+    const agent = deviceInfo || req.headers['user-agent'] || '';
     const updateDoc = {
-      token,
+      token: token.trim(),
       role: 'CUSTOMER',
       deviceInfo: agent,
       lastUsedAt: new Date(),
     };
 
-    if (userId) {
-      updateDoc.userId = userId;
-    }
-
-    if (mobile) {
-      const cleanMobile = String(mobile).replace(/\D/g, '');
-      if (cleanMobile.length >= 10) {
-        updateDoc.mobile = cleanMobile;
+    if (verifiedUser?.userId) {
+      updateDoc.userId = verifiedUser.userId;
+      const verifiedMobile = String(verifiedUser.mobile || '').replace(/\D/g, '').slice(-10);
+      if (verifiedMobile.length === 10) {
+        updateDoc.mobile = `91${verifiedMobile}`;
       }
     }
 
     const pushUpdates = {};
-    if (orderId) {
-      pushUpdates.$addToSet = { orderIds: String(orderId).trim().toUpperCase() };
+    if (orderId && typeof orderId === 'string') {
+      const cleanOrderId = orderId.trim().toUpperCase();
+      const targetOrder = await Order.findOne({ orderId: cleanOrderId }).select('userId customer.mobile createdAt').lean();
+      if (targetOrder) {
+        if (verifiedUser?.userId) {
+          const authMob = String(verifiedUser.mobile || '').replace(/\D/g, '').slice(-10);
+          const ordMob = String(targetOrder.customer?.mobile || '').replace(/\D/g, '').slice(-10);
+          const ownsOrder =
+            (targetOrder.userId && targetOrder.userId.toString() === verifiedUser.userId.toString()) ||
+            (authMob && ordMob && authMob === ordMob);
+          if (ownsOrder) {
+            pushUpdates.$addToSet = { orderIds: cleanOrderId };
+          }
+        } else {
+          // Allow guest checkout opt-in only for brand-new guest orders placed within last 15 minutes
+          const isRecentGuestOrder =
+            !targetOrder.userId &&
+            targetOrder.createdAt &&
+            Date.now() - new Date(targetOrder.createdAt).getTime() <= 15 * 60 * 1000;
+          if (isRecentGuestOrder) {
+            pushUpdates.$addToSet = { orderIds: cleanOrderId };
+          }
+        }
+      }
     }
 
     const saved = await FcmToken.findOneAndUpdate(
-      { token },
+      { token: token.trim() },
       {
         $set: updateDoc,
         ...pushUpdates,

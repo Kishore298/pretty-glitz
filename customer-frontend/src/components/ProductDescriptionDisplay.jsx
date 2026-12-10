@@ -48,7 +48,7 @@ const ProductDescriptionDisplay = ({ description, className = '' }) => {
 
   if (!points || points.length === 0) {
     return (
-      <p className="product-details-body" style={{ fontStyle: 'italic', opacity: 0.7 }}>
+      <p className="product-details-body" style={{ fontStyle: 'italic', color: 'var(--text-secondary)' }}>
         Artisanal jewellery handcrafted with precision and premium finishes.
       </p>
     );

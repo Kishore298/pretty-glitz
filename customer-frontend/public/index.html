@@ -11,9 +11,23 @@
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/pretty-glitz-logo.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
 
-    <!-- Google Fonts Preconnect -->
+    <!-- Google Fonts & API Preconnect + Non-Blocking Font Load -->
+    <link rel="preconnect" href="https://api.prettyglitz.in" crossorigin />
+    <link rel="dns-prefetch" href="https://api.prettyglitz.in" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700&family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700;800;900&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700&family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700;800;900&display=swap"
+      />
+    </noscript>
 
     <!-- Theme Preference Initialization (Prevent Flash of Unstyled Theme) -->
     <script>
@@ -24,6 +38,40 @@
             document.documentElement.setAttribute('data-theme', 'dark');
           } else {
             document.documentElement.setAttribute('data-theme', 'light');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Early Public API Prefetch (Parallelizes product / home banners & categories JSON with JS bundle) -->
+    <script>
+      (function() {
+        try {
+          var apiBase = '%REACT_APP_API_URL%';
+          if (!apiBase || apiBase.indexOf('http') !== 0) {
+            apiBase = 'https://api.prettyglitz.in/api';
+          }
+          apiBase = apiBase.replace(/\/+$/, '');
+          var p = window.location.pathname;
+          var m = p.match(/^\/product\/([^/?#]+)$/);
+          if (m && m[1]) {
+            var slug = decodeURIComponent(m[1]);
+            var target = apiBase + '/products/' + encodeURIComponent(slug);
+            window.__PG_PRODUCT_PREFETCH__ = {
+              key: slug,
+              promise: fetch(target, { mode: 'cors', credentials: 'omit' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .catch(function() { return null; })
+            };
+          } else if (p === '/' || p === '') {
+            window.__PG_HOME_PREFETCH__ = {
+              banners: fetch(apiBase + '/banners', { mode: 'cors', credentials: 'omit' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .catch(function() { return null; }),
+              categories: fetch(apiBase + '/categories', { mode: 'cors', credentials: 'omit' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .catch(function() { return null; })
+            };
           }
         } catch (e) {}
       })();

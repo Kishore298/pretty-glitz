@@ -7,9 +7,10 @@ const {
   toggleSubscriberStatus,
 } = require('../controllers/subscriberController');
 const { protectAdmin } = require('../middleware/authMiddleware');
+const { publicFormLimiter } = require('../middleware/securityMiddleware');
 
 // Public route to subscribe from website banner / footer
-router.post('/', subscribe);
+router.post('/', publicFormLimiter, subscribe);
 
 // Admin routes to manage subscribers
 router.get('/', protectAdmin, getSubscribers);

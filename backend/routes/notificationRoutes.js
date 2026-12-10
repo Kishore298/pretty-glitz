@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { protectAdmin, protectCustomer } = require('../middleware/authMiddleware');
+const { publicFormLimiter } = require('../middleware/securityMiddleware');
 const {
   getNotifications,
   getUnreadCount,
@@ -28,8 +29,8 @@ const {
 // Public endpoints for clients to get public keys / config and register tokens
 router.get('/vapid-public-key', getVapidKey);
 router.get('/firebase-config', getFirebaseConfig);
-router.post('/customer-fcm-token', saveCustomerFcmToken);
-router.post('/customer-fcm-token/delete', deleteCustomerFcmToken);
+router.post('/customer-fcm-token', publicFormLimiter, saveCustomerFcmToken);
+router.post('/customer-fcm-token/delete', publicFormLimiter, deleteCustomerFcmToken);
 
 // Protected Customer Notification polling & action endpoints
 router.get('/customer/unread-count', protectCustomer, getCustomerUnreadCount);

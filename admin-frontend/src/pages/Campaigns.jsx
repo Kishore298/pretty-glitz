@@ -31,6 +31,28 @@ import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
 
 /**
+ * Strips potentially unsafe script/embed tags, inline event handlers, and javascript: URIs
+ * before rendering campaign HTML in the live preview pane.
+ */
+const sanitizePreviewHtml = (rawHtml = '') => {
+  if (!rawHtml || typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return '';
+  }
+  const doc = new DOMParser().parseFromString(String(rawHtml), 'text/html');
+  doc.querySelectorAll('script, iframe, object, embed, form, meta, link').forEach((el) => el.remove());
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (name.startsWith('on') || ((name === 'href' || name === 'src') && /^\s*(javascript|data:text\/html):?/i.test(val))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return doc.body.innerHTML;
+};
+
+/**
  * Safely renders basic WhatsApp formatting (*bold*, _italic_, ~strike~)
  * as React nodes without using dangerouslySetInnerHTML.
  */
@@ -522,7 +544,7 @@ const Campaigns = () => {
                 type="text"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://res.cloudinary.com/... or paste image link"
+                placeholder="https://api.prettyglitz.in/uploads/media/... or paste image link"
                 className="form-input"
               />
             </div>
@@ -767,7 +789,7 @@ const Campaigns = () => {
                     />
                   )}
                   <div
-                    dangerouslySetInnerHTML={{ __html: emailBodyHtml }}
+                    dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(emailBodyHtml) }}
                     style={{ fontSize: '0.88rem', lineHeight: 1.6 }}
                   />
                   <hr style={{ borderTop: '1px solid #eee', borderRight: 'none', borderBottom: 'none', borderLeft: 'none', margin: '24px 0 12px' }} />

@@ -1,6 +1,32 @@
+const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
 const Subcategory = require('../models/Subcategory');
+const { escapeRegex } = require('../middleware/securityMiddleware');
+
+const isDesignerGlassBanglesCategory = (cat) => /^(designer\s+)?glass\s+bangles$/i.test(String(cat || '').trim());
+const isArtificialFlowersCategory = (cat) => /^artificial\s+flowers$/i.test(String(cat || '').trim());
+const requiresSubcategoryForCategory = (cat) =>
+  isDesignerGlassBanglesCategory(cat) || isArtificialFlowersCategory(cat);
+
+const validateSubcategoryId = async (category, subcategoryId) => {
+  if (!requiresSubcategoryForCategory(category)) return { valid: true, value: undefined };
+  const raw = subcategoryId ? String(subcategoryId).trim() : '';
+  if (!raw) {
+    return {
+      valid: false,
+      message: `Subcategory is mandatory for ${isDesignerGlassBanglesCategory(category) ? 'Designer Glass Bangles' : 'Artificial Flowers'}.`,
+    };
+  }
+  if (!mongoose.Types.ObjectId.isValid(raw)) {
+    return { valid: false, message: 'Invalid subcategory selected.' };
+  }
+  const exists = await Subcategory.exists({ _id: raw });
+  if (!exists) {
+    return { valid: false, message: 'Selected subcategory does not exist.' };
+  }
+  return { valid: true, value: raw };
+};
 
 const sanitizeSizes = (sizes) => {
   if (!Array.isArray(sizes)) return [];
@@ -57,17 +83,21 @@ const createProduct = async (req, res) => {
     } = req.body;
 
     const trimmedCat = (category || '').trim();
-    const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(trimmedCat);
+    const isDesignerGlassBangles = isDesignerGlassBanglesCategory(trimmedCat);
     const isOtherBangles = !isDesignerGlassBangles && trimmedCat.toLowerCase().includes('bangle');
+
+    const subCheck = await validateSubcategoryId(trimmedCat, subcategoryId);
+    if (!subCheck.valid) {
+      return res.status(400).json({ message: subCheck.message });
+    }
 
     let productSizes = [];
     let productVariants = [];
-    let finalSubcategoryId = undefined;
+    let finalSubcategoryId = subCheck.value;
 
     if (isDesignerGlassBangles) {
       productVariants = sanitizeColorVariants(colorVariants);
       productSizes = [];
-      finalSubcategoryId = subcategoryId || undefined;
     } else if (isOtherBangles) {
       productVariants = [];
       productSizes = sanitizeSizes(sizes);
@@ -75,9 +105,6 @@ const createProduct = async (req, res) => {
     } else {
       productVariants = [];
       productSizes = [];
-      if (trimmedCat.toLowerCase() === 'artificial flowers') {
-        finalSubcategoryId = subcategoryId || undefined;
-      }
     }
 
     const productPieceCounts = (isDesignerGlassBangles || isOtherBangles) ? (pieceCounts || []) : [];
@@ -145,7 +172,7 @@ const getProducts = async (req, res) => {
           query.$or = categoryConditions;
         }
       } else {
-        query.category = new RegExp(`^${catName}$`, 'i');
+        query.category = new RegExp(`^${escapeRegex(catName)}$`, 'i');
       }
     }
 
@@ -240,8 +267,14 @@ const updateProduct = async (req, res) => {
     product.originalPrice = originalPrice !== undefined ? originalPrice : product.originalPrice;
 
     const newCategory = category !== undefined ? category.trim() : product.category;
-    const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(newCategory);
+    const isDesignerGlassBangles = isDesignerGlassBanglesCategory(newCategory);
     const isOtherBangles = !isDesignerGlassBangles && newCategory.toLowerCase().includes('bangle');
+
+    const candidateSubId = subcategoryId !== undefined ? subcategoryId : product.subcategoryId;
+    const subCheck = await validateSubcategoryId(newCategory, candidateSubId);
+    if (!subCheck.valid) {
+      return res.status(400).json({ message: subCheck.message });
+    }
 
     product.category = isDesignerGlassBangles ? 'Designer Glass Bangles' : newCategory;
     product.giftBoxDetails = giftBoxDetails !== undefined ? giftBoxDetails : product.giftBoxDetails;
@@ -269,9 +302,7 @@ const updateProduct = async (req, res) => {
         product.colorVariants = sanitizeColorVariants(colorVariants);
       }
       product.sizes = [];
-      if (subcategoryId !== undefined) {
-        product.subcategoryId = subcategoryId ? subcategoryId : undefined;
-      }
+      product.subcategoryId = subCheck.value;
       product.pieceCounts = pieceCounts !== undefined ? pieceCounts : product.pieceCounts;
     } else if (isOtherBangles) {
       product.colorVariants = [];
@@ -284,10 +315,8 @@ const updateProduct = async (req, res) => {
       product.colorVariants = [];
       product.sizes = [];
       product.pieceCounts = [];
-      if (newCategory.toLowerCase() === 'artificial flowers') {
-        if (subcategoryId !== undefined) {
-          product.subcategoryId = subcategoryId ? subcategoryId : undefined;
-        }
+      if (isArtificialFlowersCategory(newCategory)) {
+        product.subcategoryId = subCheck.value;
       } else {
         product.subcategoryId = undefined;
       }

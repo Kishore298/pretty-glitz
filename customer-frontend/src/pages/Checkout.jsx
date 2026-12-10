@@ -4,7 +4,7 @@ import { CartContext } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { optimizeImageUrl } from '../utils/cloudinary';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 import { ChevronRight, ShieldCheck, CheckCircle2, BellRing, Truck, AlertCircle, MapPin, Plus, Check, LogIn, CreditCard, Lock, RefreshCw } from 'lucide-react';
 import api from '../utils/api';
 import { linkOrderToCustomerFcm, requestCustomerNotificationPermission } from '../firebase';

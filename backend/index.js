@@ -8,20 +8,62 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const connectDB = require('./config/db');
+const { sanitizeNoSqlPayload, buildCorsOptions } = require('./middleware/securityMiddleware');
+const { getUploadsRoot, ensureMediaDir } = require('./utils/mediaStorage');
+
+if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
+  console.error('[Security] FATAL: JWT_SECRET environment variable must be set.');
+  process.exit(1);
+}
+
 const app = express();
 const server = http.createServer(app);
+
+// Trust single proxy hop (Render/Nginx/Cloudflare) for accurate rate-limiter client IPs
+app.set('trust proxy', 1);
 
 // Middleware (preserve rawBody buffer for cryptographic payment webhook verification)
 app.use(
   express.json({
+    limit: '5mb',
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     },
   })
 );
-app.use(express.text({ type: ['text/plain', 'application/json'] }));
-app.use(cors());
-app.use(helmet());
+app.use(express.text({ limit: '5mb', type: ['text/plain', 'application/json'] }));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
+// Public static media (`/uploads`) — allow cross-origin reads cleanly before strict API CORS
+ensureMediaDir().catch((err) => {
+  console.error('[Media] Failed to initialize uploads directory:', err.message);
+});
+
+app.use(
+  '/uploads',
+  cors({ origin: '*', methods: ['GET', 'HEAD', 'OPTIONS'] }),
+  express.static(getUploadsRoot(), {
+    maxAge: '365d',
+    immutable: true,
+    etag: true,
+    lastModified: true,
+    setHeaders: (res, filePath) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (/\.(webp|avif|png|jpe?g|gif|svg)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  })
+);
+
+app.use(sanitizeNoSqlPayload);
+app.use(cors(buildCorsOptions()));
 
 // Connect to database
 connectDB();

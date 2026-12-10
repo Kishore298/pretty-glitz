@@ -1,5 +1,6 @@
 const Subcategory = require('../models/Subcategory');
 const Product = require('../models/Product');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 const createSubcategory = async (req, res) => {
   try {
@@ -19,7 +20,7 @@ const getSubcategories = async (req, res) => {
       if (/^(designer\s+)?glass\s+bangles$|^bangles$/i.test(catTrim)) {
         filter.category = new RegExp('^(designer\\s+)?glass\\s+bangles$|^bangles$', 'i');
       } else {
-        filter.category = new RegExp(`^${catTrim}$`, 'i');
+        filter.category = new RegExp(`^${escapeRegex(catTrim)}$`, 'i');
       }
     }
     const subcategories = await Subcategory.find(filter).sort({ order: 1, createdAt: 1 });

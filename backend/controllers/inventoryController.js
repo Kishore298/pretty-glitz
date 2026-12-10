@@ -4,6 +4,7 @@ const User = require('../models/User');
 const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
 const inventoryService = require('../services/inventoryService');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 /**
  * Helper: Extract admin identity securely from authenticated JWT session.
@@ -211,7 +212,7 @@ const getInventoryLogs = async (req, res) => {
     }
 
     if (search && search.trim()) {
-      const s = search.trim();
+      const s = escapeRegex(search.trim());
       query.$or = [
         { productName: new RegExp(s, 'i') },
         { category: new RegExp(s, 'i') },

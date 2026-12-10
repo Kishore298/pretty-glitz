@@ -20,6 +20,7 @@ const ColorVariationSelector = ({
 }) => {
   const { isDark } = useTheme();
   const [isExpanded, setIsExpanded] = useState(false);
+  const [swatchesUnlocked, setSwatchesUnlocked] = useState(false);
 
   const outerWrapperRef = useRef(null);
   const containerRef = useRef(null);
@@ -29,7 +30,9 @@ const ColorVariationSelector = ({
   const animTimeoutRef = useRef(null);
 
   const [containerWidth, setContainerWidth] = useState(() =>
-    typeof window !== 'undefined' ? Math.min(window.innerWidth - 32, 560) : 400
+    typeof document !== 'undefined'
+      ? Math.min(document.documentElement.clientWidth - 20, 560)
+      : 400
   );
 
   // Measure container width smoothly (debounced resize + ResizeObserver)
@@ -78,6 +81,7 @@ const ColorVariationSelector = ({
 
   // Toggle expand/collapse while capturing pre-toggle height for smooth transition
   const handleToggleExpand = useCallback(() => {
+    setSwatchesUnlocked(true);
     const outer = outerWrapperRef.current;
     if (outer) {
       prevHeightRef.current = outer.getBoundingClientRect().height;
@@ -254,6 +258,10 @@ const ColorVariationSelector = ({
                   <img
                     src={optimizeImageUrl(thumbUrl, 60)}
                     alt=""
+                    width={16}
+                    height={16}
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                   />
                 ) : null;
@@ -278,6 +286,9 @@ const ColorVariationSelector = ({
         <div
           ref={containerRef}
           className={`color-variation-container ${isExpanded ? 'is-expanded' : 'is-collapsed'}`}
+          onScroll={() => {
+            if (!swatchesUnlocked) setSwatchesUnlocked(true);
+          }}
           style={
             isExpanded
               ? {
@@ -416,11 +427,13 @@ const ColorVariationSelector = ({
                     marginBottom: 5,
                   }}
                 >
-                  {thumbImg ? (
+                  {thumbImg && (isExpanded || swatchesUnlocked || isSelected || idx < columnsPerRow + 2) ? (
                     <img
-                      src={optimizeImageUrl(thumbImg, 120)}
+                      src={optimizeImageUrl(thumbImg, 160)}
                       alt={cVar.colorName}
-                      loading="lazy"
+                      width={80}
+                      height={80}
+                      loading={idx < columnsPerRow ? 'eager' : 'lazy'}
                       decoding="async"
                       style={{
                         width: '100%',

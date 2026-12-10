@@ -9,7 +9,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useNotifications } from '../context/NotificationContext';
 import api from '../utils/api';
 import { getProductUrl } from '../utils/urlHelper';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 // Fallback non-bangle categories in desired display order
 const NON_BANGLE_CATEGORIES = [
@@ -237,7 +237,10 @@ const Navbar = () => {
             <Link to="/" className="navbar-brand-link">
               <img
                 src={logoImg}
-                alt="PrettyGlitz"
+                alt=""
+                width={44}
+                height={46}
+                decoding="async"
                 className="navbar-logo-img"
               />
               <span className="navbar-brand-text">
@@ -771,7 +774,7 @@ const Navbar = () => {
                 onMouseEnter={e => e.currentTarget.style.color = 'var(--text)'}
                 onMouseLeave={e => e.currentTarget.style.color = pathname === '/wishlist' ? 'var(--accent)' : 'var(--text-secondary)'}
                 title="Wishlist"
-                aria-label="Wishlist"
+                aria-label={wishlistCount > 0 ? `Wishlist (${wishlistCount})` : 'Wishlist'}
               >
                 <Heart
                   size={20}
@@ -779,6 +782,7 @@ const Navbar = () => {
                 />
                 {wishlistCount > 0 && (
                   <motion.span
+                    aria-hidden="true"
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     style={{
@@ -819,17 +823,18 @@ const Navbar = () => {
                   justifyContent: 'center',
                   padding: '4px',
                 }}
-                onMouseEnter={e => e.currentTarget.style.color = 'var(--text)'}
+                onMouseEnter={e => { if (pathname !== '/cart') e.currentTarget.style.color = 'var(--text)'; }}
                 onMouseLeave={e => e.currentTarget.style.color = pathname === '/cart' ? 'var(--accent)' : 'var(--text-secondary)'}
                 title="Shopping Bag"
-                aria-label="Cart"
+                aria-label={cartCount > 0 ? `Cart (${cartCount})` : 'Cart'}
               >
                 <ShoppingBag
                   size={20}
-                  style={pathname === '/cart' ? { fill: 'var(--accent)', stroke: 'var(--accent)' } : {}}
+                  style={pathname === '/cart' ? { fill: 'none', stroke: 'var(--accent)' } : { fill: 'none' }}
                 />
                 {cartCount > 0 && (
                   <motion.span
+                    aria-hidden="true"
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     style={{
@@ -885,7 +890,10 @@ const Navbar = () => {
 
               {/* Mobile Hamburger */}
               <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
+                aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={isOpen}
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer',
                   color: 'var(--text)',

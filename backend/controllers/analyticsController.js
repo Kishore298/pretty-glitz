@@ -9,6 +9,7 @@ const ProductAnalytics = require('../models/ProductAnalytics');
 const AnalyticsEvent = require('../models/AnalyticsEvent');
 const ActiveGuestSession = require('../models/ActiveGuestSession');
 const PageVisit = require('../models/PageVisit');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 // Configurable rolling deduplication window (default 24 hours)
 const COOLDOWN_HOURS = parseInt(process.env.ANALYTICS_COOLDOWN_HOURS || '24', 10);
@@ -220,7 +221,7 @@ const getProductAnalytics = async (req, res) => {
     // 1. Fetch base products
     const productQuery = {};
     if (search.trim()) {
-      productQuery.name = { $regex: search.trim(), $options: 'i' };
+      productQuery.name = { $regex: escapeRegex(search.trim()), $options: 'i' };
     }
     if (category && category !== 'ALL') {
       productQuery.category = category;

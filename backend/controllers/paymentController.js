@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const PaymentTransaction = require('../models/PaymentTransaction');
 const Order = require('../models/Order');
@@ -331,14 +332,12 @@ const markPaymentFailed = async (req, res) => {
 const getPaymentSessionStatus = async (req, res) => {
   try {
     const { paymentSessionId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(paymentSessionId)) {
+      return res.status(400).json({ message: 'Invalid payment session identifier.' });
+    }
     const txDoc = await PaymentTransaction.findById(paymentSessionId).lean();
     if (!txDoc) {
       return res.status(404).json({ message: 'Payment session not found.' });
-    }
-
-    let order = null;
-    if (txDoc.status === 'PAID' && txDoc.orderId) {
-      order = await Order.findOne({ orderId: txDoc.orderId }).lean();
     }
 
     return res.status(200).json({
@@ -349,7 +348,6 @@ const getPaymentSessionStatus = async (req, res) => {
       amountPaid: txDoc.amountRupees,
       failureReason: txDoc.failureReason || null,
       refundId: txDoc.refundId || null,
-      order,
     });
   } catch (err) {
     return res.status(500).json({ message: 'Failed to retrieve payment session status.' });

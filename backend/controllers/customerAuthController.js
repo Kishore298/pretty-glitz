@@ -10,7 +10,7 @@ const { sendWhatsAppOtp } = require('../services/whatsappOtpService');
 const generateToken = (user) =>
   jwt.sign(
     { userId: user._id, role: user.role, mobile: user.mobile },
-    process.env.JWT_SECRET || 'prettyglitz_jwt_secret_dev',
+    process.env.JWT_SECRET,
     { expiresIn: '30d' }
   );
 

@@ -18,6 +18,7 @@ import api from '../utils/api';
 import { Link } from 'react-router-dom';
 import PageWrapper from '../components/PageWrapper';
 import { SkeletonStatCards } from '../components/SkeletonLoader';
+import { getStorefrontUrl } from '../config/constants';
 
 const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
   <Link to={to || '#'} style={{ textDecoration: 'none' }}>
@@ -547,7 +548,7 @@ const Dashboard = () => {
         </div>
 
         <a
-          href="http://localhost:3000"
+          href={getStorefrontUrl()}
           target="_blank"
           rel="noopener noreferrer"
           style={{

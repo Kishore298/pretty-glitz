@@ -5,9 +5,12 @@ const bcrypt = require('bcryptjs');
 const loginAdmin = async (req, res) => {
   try {
     const { username, password } = req.body;
-    
-    // Find admin user
-    const admin = await User.findOne({ username, role: 'admin' });
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
+      return res.status(400).json({ message: 'Valid username and password are required' });
+    }
+
+    // Find admin user (explicit string equality prevents NoSQL operator injection)
+    const admin = await User.findOne({ username: username.trim(), role: 'admin' });
     if (!admin) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }

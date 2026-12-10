@@ -16,6 +16,7 @@ import {
 import api from '../utils/api';
 import PageHeader from '../components/PageHeader';
 import AdminDropdown from '../components/AdminDropdown';
+import { getStorefrontUrl } from '../config/constants';
 
 const formatDuration = (totalSeconds) => {
   const s = Math.round(Number(totalSeconds) || 0);
@@ -465,7 +466,7 @@ const TrafficAnalytics = () => {
                 </tr>
               ) : (
                 filteredPages.map((page, index) => {
-                  const storefrontUrl = `http://localhost:3000${page.path}`;
+                  const storefrontUrl = `${getStorefrontUrl()}${page.path}`;
                   return (
                     <tr
                       key={page.path || index}

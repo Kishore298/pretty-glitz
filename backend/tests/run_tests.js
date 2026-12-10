@@ -1,0 +1,126 @@
+const assert = require('assert');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const sharp = require('sharp');
+
+const {
+  isValidImageBuffer,
+  sanitizeBaseName,
+  processImageBufferToMediaDir,
+} = require('../utils/mediaStorage');
+
+const {
+  isCloudinaryUrl,
+  extractCloudinaryAssetKey,
+} = require('../scripts/migrate-cloudinary-to-local');
+
+const runTests = async () => {
+  console.log('Running PrettyGlitz backend media storage & migration tests...');
+
+  // 1. Filename sanitization & traversal immunity
+  assert.strictEqual(sanitizeBaseName('../etc/passwd'), 'passwd');
+  assert.strictEqual(sanitizeBaseName('DtxPrwdfsdwh4rta6lnq.PNG'), 'dtxprwdfsdwh4rta6lnq');
+  assert.strictEqual(sanitizeBaseName('My Photo (1).jpg'), 'my-photo-1');
+
+  // 2. Magic-byte validation rejects non-images
+  assert.strictEqual(isValidImageBuffer(Buffer.from('not-an-image-script')), false);
+  assert.strictEqual(isValidImageBuffer(Buffer.from('<svg></svg>')), false);
+
+  // 3. Synthetic PNG + JPEG processing into 4 WebP responsive variants
+  const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pg-media-test-'));
+  try {
+    const pngBuffer = await sharp({
+      create: {
+        width: 1600,
+        height: 1200,
+        channels: 4,
+        background: { r: 196, g: 56, b: 108, alpha: 0.9 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    assert.strictEqual(isValidImageBuffer(pngBuffer), true);
+
+    const productRes = await processImageBufferToMediaDir(pngBuffer, 'test-bangle', {
+      preset: 'product',
+      mediaDir: tmpDir,
+    });
+
+    assert.strictEqual(productRes.relativePath, '/uploads/media/test-bangle.webp');
+    assert.strictEqual(productRes.variants.w200, '/uploads/media/test-bangle-200w.webp');
+    assert.strictEqual(productRes.variants.w400, '/uploads/media/test-bangle-400w.webp');
+    assert.strictEqual(productRes.variants.w800, '/uploads/media/test-bangle-800w.webp');
+
+    const filesToCheck = [
+      { file: 'test-bangle.webp', expectedWidth: 1200 },
+      { file: 'test-bangle-800w.webp', expectedWidth: 800 },
+      { file: 'test-bangle-400w.webp', expectedWidth: 400 },
+      { file: 'test-bangle-200w.webp', expectedWidth: 200 },
+    ];
+
+    for (const check of filesToCheck) {
+      const p = path.join(tmpDir, check.file);
+      assert.strictEqual(fs.existsSync(p), true, `Missing generated variant: ${check.file}`);
+      const meta = await sharp(await fsp.readFile(p)).metadata();
+      assert.strictEqual(meta.format, 'webp');
+      assert.strictEqual(meta.width, check.expectedWidth);
+    }
+
+    // Verify banner preset allows >1200px width up to 1920px without upscaling
+    const wideJpg = await sharp({
+      create: {
+        width: 2200,
+        height: 700,
+        channels: 3,
+        background: { r: 212, g: 175, b: 55 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    assert.strictEqual(isValidImageBuffer(wideJpg), true);
+    await processImageBufferToMediaDir(wideJpg, 'hero-banner', {
+      preset: 'banner',
+      mediaDir: tmpDir,
+    });
+    const bannerMeta = await sharp(await fsp.readFile(path.join(tmpDir, 'hero-banner.webp'))).metadata();
+    assert.strictEqual(bannerMeta.width, 1920);
+  } finally {
+    await fsp.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+
+  // 4. Cloudinary URL parsing & extraction tests
+  assert.strictEqual(
+    isCloudinaryUrl('https://res.cloudinary.com/umuyijgu/image/upload/v1796755355/prettyglitz/dtxprwdfsdwh4rta6lnq.png'),
+    true
+  );
+  assert.strictEqual(isCloudinaryUrl('https://api.prettyglitz.in/uploads/media/test.webp'), false);
+
+  const parsed1 = extractCloudinaryAssetKey(
+    'https://res.cloudinary.com/umuyijgu/image/upload/v1796755355/prettyglitz/dtxprwdfsdwh4rta6lnq.png'
+  );
+  assert.deepStrictEqual(parsed1, {
+    fileNameLower: 'dtxprwdfsdwh4rta6lnq.png',
+    stemLower: 'dtxprwdfsdwh4rta6lnq',
+    safeBaseName: 'dtxprwdfsdwh4rta6lnq',
+  });
+
+  const parsed2 = extractCloudinaryAssetKey(
+    'https://res.cloudinary.com/umuyijgu/image/upload/f_auto,q_auto:good,w_800/v1796755/prettyglitz/My%20Bangle.jpg'
+  );
+  assert.deepStrictEqual(parsed2, {
+    fileNameLower: 'my bangle.jpg',
+    stemLower: 'my bangle',
+    safeBaseName: 'my-bangle',
+  });
+
+  console.log('All media storage & migration tests passed!');
+};
+
+runTests().catch((err) => {
+  console.error('Test failed:', err);
+  process.exit(1);
+});

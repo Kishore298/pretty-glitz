@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import api from '../utils/api';
 import { motion } from 'framer-motion';
 import { ChevronRight, ArrowRight } from 'lucide-react';
-import { optimizeImageUrl } from '../utils/cloudinary';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import { useTheme } from '../context/ThemeContext';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const Categories = () => {
   const { isDark } = useTheme();
@@ -148,16 +148,18 @@ const Categories = () => {
                       <img
                         src={
                           category.bannerImage
-                            ? optimizeImageUrl(category.bannerImage, {
-                              width: 600,
-                              height: 450,
-                              crop: 'fill',
-                              gravity: 'auto',
-                            })
+                            ? optimizeImageUrl(category.bannerImage, 400)
                             : logoImg
                         }
+                        srcSet={
+                          category.bannerImage
+                            ? getResponsiveImageSrcSet(category.bannerImage, [200, 400, 800])
+                            : undefined
+                        }
+                        sizes="(max-width: 767px) 48vw, 320px"
                         alt={category.name}
                         loading="lazy"
+                        decoding="async"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
                           event.currentTarget.src = logoImg;

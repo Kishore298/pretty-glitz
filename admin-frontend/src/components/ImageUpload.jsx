@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { fastPrepareImageForUpload } from '../utils/imageDimensionHelper';
 
-const ImageUpload = ({ value, onChange, placeholder = 'Upload High-Res Image' }) => {
+const ImageUpload = ({ value, onChange, placeholder = 'Upload High-Res Image', preset = 'product' }) => {
   const [loading, setLoading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef(null);
@@ -24,7 +24,8 @@ const ImageUpload = ({ value, onChange, placeholder = 'Upload High-Res Image' })
       const formData = new FormData();
       formData.append('image', file);
 
-      const { data } = await api.post('/upload', formData, {
+      const uploadEndpoint = preset === 'banner' ? '/upload?preset=banner' : '/upload';
+      const { data } = await api.post(uploadEndpoint, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       onChange(data.url);

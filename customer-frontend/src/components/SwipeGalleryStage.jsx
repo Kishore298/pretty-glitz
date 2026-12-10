@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback } from 'react';
-import { optimizeImageUrl } from '../utils/cloudinary';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 /**
  * SwipeGalleryStage
@@ -18,7 +18,8 @@ const SwipeGalleryStage = ({
   onIndexChange,
   onStageClick,
   alt = 'Product image',
-  imageWidth = 1200,
+  imageWidth = 800,
+  sizes = '(max-width: 768px) 100vw, 660px',
   priority = false,
   borderRadius = 0,
   hasCornerButton = false,
@@ -68,20 +69,27 @@ const SwipeGalleryStage = ({
     }
   }, [clampedIndex]);
 
-  // Preload previous and next images so swiping never flashes blank
+  // Preload adjacent slides only on priority galleries or once the user starts swiping
   useEffect(() => {
     if (safeCount <= 1 || typeof Image === 'undefined') return;
-    const prevIdx = (clampedIndex - 1 + safeCount) % safeCount;
-    const nextIdx = (clampedIndex + 1) % safeCount;
-    [prevIdx, nextIdx].forEach((idx) => {
-      const item = images[idx];
-      const rawUrl = typeof item === 'string' ? item : item?.url;
-      if (rawUrl) {
-        const img = new Image();
-        img.src = optimizeImageUrl(rawUrl, imageWidth);
-      }
-    });
-  }, [clampedIndex, safeCount, images, imageWidth]);
+    if (!priority && clampedIndex === 0) return;
+
+    const timer = setTimeout(() => {
+      const prevIdx = (clampedIndex - 1 + safeCount) % safeCount;
+      const nextIdx = (clampedIndex + 1) % safeCount;
+      const targets = clampedIndex === 0 ? [nextIdx] : [prevIdx, nextIdx];
+      targets.forEach((idx) => {
+        const item = images[idx];
+        const rawUrl = typeof item === 'string' ? item : item?.url;
+        if (rawUrl) {
+          const img = new Image();
+          img.src = optimizeImageUrl(rawUrl, imageWidth);
+        }
+      });
+    }, priority ? 350 : 0);
+
+    return () => clearTimeout(timer);
+  }, [clampedIndex, safeCount, images, imageWidth, priority]);
 
   // Clean up any pending rAF on unmount
   useEffect(() => {
@@ -240,7 +248,13 @@ const SwipeGalleryStage = ({
           images.map((item, idx) => {
             const rawUrl = typeof item === 'string' ? item : item?.url;
             const isLogoPlaceholder = !rawUrl || (typeof rawUrl === 'string' && (rawUrl === logoImg || rawUrl.includes('pretty-glitz-logo')));
-            const isNear = Math.abs(idx - clampedIndex) <= 1 || idx === 0;
+            const isActiveSlide = idx === clampedIndex;
+            const isNearSlide = Math.abs(idx - clampedIndex) <= 1;
+            const shouldLoadEager = priority && isActiveSlide;
+            const optSrc = !isLogoPlaceholder ? optimizeImageUrl(rawUrl, imageWidth) : logoImg;
+            const srcSet = !isLogoPlaceholder
+              ? getResponsiveImageSrcSet(rawUrl, [400, imageWidth, Math.min(1200, Math.round(imageWidth * 1.5))])
+              : undefined;
             return (
               <div
                 key={item?.id || rawUrl || idx}
@@ -252,32 +266,47 @@ const SwipeGalleryStage = ({
                   userSelect: 'none',
                 }}
               >
-                <img
-                  src={!isLogoPlaceholder ? optimizeImageUrl(rawUrl, imageWidth) : logoImg}
-                  alt={`${alt} ${safeCount > 1 ? `(${idx + 1})` : ''}`.trim()}
-                  loading={priority && idx === clampedIndex ? 'eager' : isNear ? 'eager' : 'lazy'}
-                  decoding="async"
-                  draggable={false}
-                  className={isLogoPlaceholder ? 'pg-gallery-logo-fallback' : undefined}
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = logoImg;
-                    e.currentTarget.classList.add('pg-gallery-logo-fallback');
-                    e.currentTarget.style.objectFit = 'contain';
-                    e.currentTarget.style.padding = '28px';
-                    e.currentTarget.style.boxSizing = 'border-box';
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: isLogoPlaceholder ? 'contain' : 'cover',
-                    padding: isLogoPlaceholder ? '28px' : 0,
-                    boxSizing: 'border-box',
-                    display: 'block',
-                    borderRadius,
-                    pointerEvents: 'none',
-                  }}
-                />
+                {isNearSlide ? (
+                  <img
+                    src={optSrc}
+                    srcSet={srcSet}
+                    sizes={srcSet ? sizes : undefined}
+                    alt={`${alt} ${safeCount > 1 ? `(${idx + 1})` : ''}`.trim()}
+                    loading={shouldLoadEager ? 'eager' : 'lazy'}
+                    fetchPriority={priority && isActiveSlide ? 'high' : undefined}
+                    decoding={priority && isActiveSlide ? 'sync' : 'async'}
+                    draggable={false}
+                    className={isLogoPlaceholder ? 'pg-gallery-logo-fallback' : undefined}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = logoImg;
+                      e.currentTarget.classList.add('pg-gallery-logo-fallback');
+                      e.currentTarget.style.objectFit = 'contain';
+                      e.currentTarget.style.padding = '28px';
+                      e.currentTarget.style.boxSizing = 'border-box';
+                    }}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: isLogoPlaceholder ? 'contain' : 'cover',
+                      padding: isLogoPlaceholder ? '28px' : 0,
+                      boxSizing: 'border-box',
+                      display: 'block',
+                      borderRadius,
+                      pointerEvents: 'none',
+                    }}
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      background: 'var(--bg-secondary)',
+                      borderRadius,
+                    }}
+                  />
+                )}
               </div>
             );
           })
@@ -300,66 +329,104 @@ const SwipeGalleryStage = ({
         )}
       </div>
 
-      {/* Dot Indicators — always displayed across ALL screen widths when multiple images exist */}
-      {safeCount > 1 && (
-        <div
-          ref={dotsRowRef}
-          className="pg-gallery-dots-pill"
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: 'absolute',
-            bottom: 12,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            zIndex: 5,
-            padding: showDotsBackground ? '5px 10px' : '4px 6px',
-            borderRadius: showDotsBackground ? 999 : 0,
-            background: showDotsBackground ? 'rgba(15, 12, 18, 0.52)' : 'transparent',
-            border: showDotsBackground ? '1px solid rgba(255, 255, 255, 0.2)' : 'none',
-            maxWidth: hasCornerButton ? 'calc(100% - 108px)' : 'calc(100% - 32px)',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none',
-            pointerEvents: 'auto',
-          }}
-        >
-          {images.map((_, dotIdx) => {
-            const isCurrent = dotIdx === clampedIndex;
-            return (
-              <button
-                key={dotIdx}
-                ref={isCurrent ? activeDotRef : null}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (typeof onIndexChange === 'function') {
-                    onIndexChange(dotIdx);
-                  }
-                }}
-                aria-label={`Go to image ${dotIdx + 1} of ${safeCount}`}
-                title={`Photo ${dotIdx + 1} of ${safeCount}`}
+      {/* Dot Indicators — windowed to max 7 dots so 24×24 touch targets never overlap or overflow */}
+      {safeCount > 1 && (() => {
+        const MAX_DOTS = 7;
+        const startIdx = safeCount > MAX_DOTS
+          ? Math.max(0, Math.min(clampedIndex - Math.floor(MAX_DOTS / 2), safeCount - MAX_DOTS))
+          : 0;
+        const endIdx = Math.min(safeCount, startIdx + MAX_DOTS);
+        const visibleIndices = [];
+        for (let i = startIdx; i < endIdx; i += 1) visibleIndices.push(i);
+
+        return (
+          <div
+            ref={dotsRowRef}
+            className="pg-gallery-dots-pill"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 2,
+              zIndex: 5,
+              padding: showDotsBackground ? '3px 8px' : '2px 4px',
+              borderRadius: showDotsBackground ? 999 : 0,
+              background: showDotsBackground ? 'rgba(15, 12, 18, 0.56)' : 'transparent',
+              border: showDotsBackground ? '1px solid rgba(255, 255, 255, 0.2)' : 'none',
+              maxWidth: hasCornerButton ? 'calc(100% - 96px)' : 'calc(100% - 24px)',
+              pointerEvents: 'auto',
+            }}
+          >
+            {visibleIndices.map((dotIdx) => {
+              const isCurrent = dotIdx === clampedIndex;
+              return (
+                <button
+                  key={dotIdx}
+                  ref={isCurrent ? activeDotRef : null}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (typeof onIndexChange === 'function') {
+                      onIndexChange(dotIdx);
+                    }
+                  }}
+                  aria-label={`Go to image ${dotIdx + 1} of ${safeCount}`}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  title={`Photo ${dotIdx + 1} of ${safeCount}`}
+                  style={{
+                    flexShrink: 0,
+                    minWidth: 24,
+                    width: isCurrent ? 26 : 24,
+                    height: 24,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'transparent',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: isCurrent ? 18 : 6,
+                      height: 6,
+                      borderRadius: 999,
+                      background: isCurrent ? 'var(--accent, #C4386C)' : 'rgba(255, 255, 255, 0.78)',
+                      boxShadow: isCurrent
+                        ? '0 0 6px rgba(196, 56, 108, 0.7)'
+                        : showDotsBackground ? 'none' : '0 1px 3px rgba(0, 0, 0, 0.45)',
+                      transition: 'width 0.22s ease, background-color 0.22s ease',
+                    }}
+                  />
+                </button>
+              );
+            })}
+            {safeCount > MAX_DOTS && (
+              <span
+                aria-hidden="true"
                 style={{
-                  flexShrink: 0,
-                  width: isCurrent ? 18 : 6,
-                  height: 6,
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  padding: '2px 6px',
                   borderRadius: 999,
-                  background: isCurrent ? 'var(--accent, #C4386C)' : 'rgba(255, 255, 255, 0.78)',
-                  boxShadow: isCurrent
-                    ? '0 0 6px rgba(196, 56, 108, 0.7)'
-                    : showDotsBackground ? 'none' : '0 1px 3px rgba(0, 0, 0, 0.45)',
-                  border: 'none',
-                  padding: 0,
-                  cursor: 'pointer',
-                  transition: 'width 0.22s ease, background-color 0.22s ease',
+                  background: 'rgba(15, 12, 18, 0.65)',
+                  marginLeft: 2,
+                  whiteSpace: 'nowrap',
                 }}
-              />
-            );
-          })}
-        </div>
-      )}
+              >
+                {clampedIndex + 1}/{safeCount}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {children}
     </div>

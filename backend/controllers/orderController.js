@@ -9,6 +9,7 @@ const { sendFcmToCustomer } = require('../services/firebaseService');
 const { emitToAdmin } = require('../config/socket');
 const whatsappService = require('../services/whatsappService');
 const jwt = require('jsonwebtoken');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 // Helper: Safely extract customer userId from optional authorization header
 const extractUserId = (req) => {
@@ -53,7 +54,7 @@ const getOrders = async (req, res) => {
     }
 
     if (search && search.trim()) {
-      const s = search.trim();
+      const s = escapeRegex(search.trim());
       query.$or = [
         { orderId: { $regex: s, $options: 'i' } },
         { 'customer.name': { $regex: s, $options: 'i' } },

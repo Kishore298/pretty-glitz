@@ -22,7 +22,7 @@ import { useTheme } from '../context/ThemeContext';
 import api from '../utils/api';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const STATUS_LABELS = {
   PENDING: 'Pending',

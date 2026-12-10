@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
 const Order = require('../models/Order');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 const GLOBAL_DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
@@ -1077,7 +1078,7 @@ const getInventoryCatalog = async ({
   const query = {};
 
   if (category && category !== 'all') {
-    query.category = new RegExp(`^${category.trim()}$`, 'i');
+    query.category = new RegExp(`^${escapeRegex(category.trim())}$`, 'i');
   }
 
   if (subcategoryId) {
@@ -1085,7 +1086,7 @@ const getInventoryCatalog = async ({
   }
 
   if (search && search.trim()) {
-    const s = search.trim();
+    const s = escapeRegex(search.trim());
     query.$or = [
       { name: new RegExp(s, 'i') },
       { category: new RegExp(s, 'i') },

@@ -10,6 +10,7 @@ import Footer from './components/Footer';
 import BottomNav from './components/BottomNav';
 import ScrollToTop from './components/ScrollToTop';
 import PageTracker from './components/PageTracker';
+import ProductDetailSkeleton from './components/ProductDetailSkeleton';
 
 // Lazy loaded pages for performance optimization
 const Home        = lazy(() => import('./pages/Home'));
@@ -28,12 +29,17 @@ const Account     = lazy(() => import('./pages/Account'));
 const OrderDetail = lazy(() => import('./pages/OrderDetail'));
 const Policies    = lazy(() => import('./pages/Policies'));
 
-// Premium fallback loader
-const PageLoader = () => (
-  <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-    <div className="skeleton" style={{ width: 60, height: 60, borderRadius: '50%' }} />
-  </div>
-);
+// Route-aware fallback loader (matches ProductDetail geometry to eliminate CLS)
+const PageLoader = () => {
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/product/')) {
+    return <ProductDetailSkeleton />;
+  }
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="skeleton" style={{ width: 60, height: 60, borderRadius: '50%' }} />
+    </div>
+  );
+};
 
 /**
  * AuthSyncBridge — Runs inside all three providers so it can call
@@ -84,7 +90,7 @@ function App() {
                 <PageTracker />
                 <div className="flex flex-col min-h-screen" style={{ position: 'relative', zIndex: 1 }}>
                   <Navbar />
-                  <main className="flex-grow">
+                  <main className="flex-grow" style={{ minHeight: '100vh' }}>
                     <Suspense fallback={<PageLoader />}>
                       <Routes>
                         {/* ── Existing routes (UNCHANGED) ── */}

@@ -17,6 +17,7 @@ import PageWrapper from '../components/PageWrapper';
 import PageHeader from '../components/PageHeader';
 import EmptyState from '../components/EmptyState';
 import { SkeletonCategories } from '../components/SkeletonLoader';
+import { optimizeImageUrl } from '../utils/cloudinary';
 import toast from 'react-hot-toast';
 
 const luxuryGradients = [
@@ -27,17 +28,6 @@ const luxuryGradients = [
   { from: 'rgba(236, 72, 153, 0.22)', to: 'rgba(138, 43, 226, 0.08)', accent: '#EC4899', ring: '#C9A84C' },
   { from: 'rgba(168, 85, 247, 0.22)', to: 'rgba(196, 56, 108, 0.08)', accent: '#A855F7', ring: '#C9A84C' },
 ];
-
-const optimizeImageUrl = (url, opts = {}) => {
-  if (!url || !url.includes('cloudinary.com')) return url;
-  const parts = url.split('/upload/');
-  if (parts.length !== 2) return url;
-  const transforms = ['f_auto', 'q_auto'];
-  if (opts.width) transforms.push(`w_${opts.width}`);
-  if (opts.height) transforms.push(`h_${opts.height}`);
-  if (opts.crop) transforms.push(`c_${opts.crop}`);
-  return `${parts[0]}/upload/${transforms.join(',')}/${parts[1]}`;
-};
 
 const Categories = () => {
   const [categories, setCategories] = useState([]);

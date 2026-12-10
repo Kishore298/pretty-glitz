@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { optimizeImageUrl } from '../utils/cloudinary';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const HeroBannerCarousel = ({ banners = [], loading = false }) => {
   // Only display real, active banners from the database that have a valid image URL
@@ -50,7 +50,7 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
   }, [activeSlides.length, isPaused, handleNext]);
   */
 
-  // If loading and awaiting dynamic banners, render a smooth placeholder instead of flashing static images
+  // If loading and awaiting dynamic banners, reserve full hero + dots + CTA height cleanly to prevent CLS
   if (loading && activeSlides.length === 0) {
     return (
       <section
@@ -64,12 +64,44 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
         }}
       >
         <div
-          className="hero-banner-viewport"
+          className="hero-banner-viewport is-loading skeleton"
           style={{
             width: '100%',
-            background: 'linear-gradient(135deg, rgba(196, 56, 108, 0.04) 0%, rgba(201, 168, 76, 0.07) 50%, rgba(196, 56, 108, 0.04) 100%)',
+            borderRadius: 0,
           }}
         />
+        <div className="hero-carousel-dots" aria-hidden="true">
+          <span className="hero-carousel-dot active">
+            <span className="hero-carousel-dot-pill" />
+          </span>
+        </div>
+        <div
+          className="hero-banner-cta-wrapper"
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '12px 32px',
+              borderRadius: 999,
+              background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
+              color: '#FFFFFF',
+              fontSize: 'clamp(0.9rem, 1.8vw, 1.05rem)',
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              opacity: 0.9,
+            }}
+          >
+            <span>Explore Collections</span>
+            <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>→</span>
+          </span>
+        </div>
       </section>
     );
   }
@@ -150,17 +182,19 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
                   <picture className="hero-banner-picture">
                     <source
                       media="(max-width: 767px)"
-                      srcSet={mobileUrl ? optimizeImageUrl(mobileUrl, 1080) : ''}
+                      srcSet={mobileUrl ? optimizeImageUrl(mobileUrl, 900) : ''}
                     />
                     <source
                       media="(min-width: 768px)"
-                      srcSet={desktopUrl ? optimizeImageUrl(desktopUrl, 2560) : ''}
+                      srcSet={desktopUrl ? optimizeImageUrl(desktopUrl, 1920) : ''}
                     />
                     <img
-                      src={desktopUrl || mobileUrl || logoImg}
+                      src={desktopUrl || mobileUrl ? optimizeImageUrl(desktopUrl || mobileUrl, 1600) : logoImg}
                       alt={slide.title || 'PrettyGlitz Banner'}
                       className="hero-banner-img"
                       loading={idx === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={idx === 0 ? 'high' : undefined}
+                      decoding={idx === 0 ? 'sync' : 'async'}
                       onError={(e) => {
                         e.currentTarget.onerror = null;
                         e.currentTarget.src = logoImg;
@@ -206,7 +240,7 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
         )}
       </div>
 
-      {/* Slide Indicators (Pills / Dots) — Placed right below the banner! */}
+      {/* Slide Indicators (Pills / Dots) — 24×24 touch target wrapping compact pill */}
       {activeSlides.length > 1 && (
         <div className="hero-carousel-dots">
           {activeSlides.map((_, idx) => (
@@ -215,8 +249,11 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
               type="button"
               onClick={() => setCurrentIndex(idx)}
               aria-label={`Go to slide ${idx + 1}`}
+              aria-current={idx === currentIndex ? 'true' : undefined}
               className={`hero-carousel-dot ${idx === currentIndex ? 'active' : ''}`}
-            />
+            >
+              <span className="hero-carousel-dot-pill" aria-hidden="true" />
+            </button>
           ))}
         </div>
       )}

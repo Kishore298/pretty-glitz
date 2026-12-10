@@ -1,6 +1,7 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Subcategory = require('../models/Subcategory');
+const { escapeRegex } = require('../middleware/securityMiddleware');
 
 let isCategoriesSeeded = false;
 let categoryCache = null;
@@ -78,7 +79,7 @@ const getCategories = async (req, res) => {
         } else {
           cat.subcategoryCount = 0; // Top-level categories without subcategories
           cat.productCount = await Product.countDocuments({
-            category: new RegExp(`^${cat.name}$`, 'i'),
+            category: new RegExp(`^${escapeRegex(cat.name)}$`, 'i'),
           });
         }
       })

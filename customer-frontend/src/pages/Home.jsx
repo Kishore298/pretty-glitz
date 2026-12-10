@@ -15,8 +15,8 @@ import {
 import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
-import { optimizeImageUrl } from '../utils/cloudinary';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 import HeroBannerCarousel from '../components/HeroBannerCarousel';
 import ExclusiveOffersBanner from '../components/ExclusiveOffersBanner';
 
@@ -119,7 +119,16 @@ const Home = () => {
   const fetchCategories = async () => {
     setLoadingCollections(true);
     try {
-      const { data } = await api.get('/categories');
+      let data = null;
+      const pref = typeof window !== 'undefined' ? window.__PG_HOME_PREFETCH__?.categories : null;
+      if (pref) {
+        try { data = await pref; } catch { data = null; }
+        if (window.__PG_HOME_PREFETCH__) window.__PG_HOME_PREFETCH__.categories = null;
+      }
+      if (!Array.isArray(data)) {
+        const res = await api.get('/categories');
+        data = res.data;
+      }
       setCollections(
         (Array.isArray(data) ? data : []).map((category) => ({
           name: category.name,
@@ -135,7 +144,16 @@ const Home = () => {
 
   const fetchBanners = async () => {
     try {
-      const { data } = await api.get('/banners');
+      let data = null;
+      const pref = typeof window !== 'undefined' ? window.__PG_HOME_PREFETCH__?.banners : null;
+      if (pref) {
+        try { data = await pref; } catch { data = null; }
+        if (window.__PG_HOME_PREFETCH__) window.__PG_HOME_PREFETCH__.banners = null;
+      }
+      if (!Array.isArray(data)) {
+        const res = await api.get('/banners');
+        data = res.data;
+      }
       setBanners(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
@@ -401,16 +419,18 @@ const Home = () => {
                       <img
                         src={
                           category.bannerImage
-                            ? optimizeImageUrl(category.bannerImage, {
-                              width: 600,
-                              height: 450,
-                              crop: 'fill',
-                              gravity: 'auto',
-                            })
+                            ? optimizeImageUrl(category.bannerImage, 400)
                             : logoImg
                         }
+                        srcSet={
+                          category.bannerImage
+                            ? getResponsiveImageSrcSet(category.bannerImage, [200, 400, 800])
+                            : undefined
+                        }
+                        sizes="(max-width: 767px) 48vw, 320px"
                         alt={category.name}
                         loading="lazy"
+                        decoding="async"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
                           event.currentTarget.src = logoImg;
@@ -610,7 +630,10 @@ const Home = () => {
                       <div
                         className="best-sellers-group"
                         key={`best-sellers-group-${groupIndex}`}
-                        ref={groupIndex === 0 ? bestsellersGroupRef : null}
+                        ref={(el) => {
+                          if (groupIndex === 0) bestsellersGroupRef.current = el;
+                          if (el) el.inert = groupIndex !== 1;
+                        }}
                         aria-hidden={groupIndex !== 1}
                       >
                         {carouselProducts.map((product, productIndex) => (
@@ -826,7 +849,7 @@ const Home = () => {
               >
                 {icon}
               </div>
-              <h4
+              <h3
                 style={{
                   fontFamily: 'Outfit, sans-serif',
                   fontWeight: 700,
@@ -836,7 +859,7 @@ const Home = () => {
                 }}
               >
                 {title}
-              </h4>
+              </h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>
                 {desc}
               </p>

@@ -2,10 +2,11 @@ const express = require('express');
 const router = express.Router();
 const { sendOtp, verifyOtp, getMe } = require('../controllers/customerAuthController');
 const { protectCustomer } = require('../middleware/authMiddleware');
+const { otpSendLimiter, otpVerifyLimiter } = require('../middleware/securityMiddleware');
 
-// Customer MSG91 OTP Authentication Routes
-router.post('/send-otp', sendOtp);
-router.post('/verify-otp', verifyOtp);
+// Customer WhatsApp OTP Authentication Routes
+router.post('/send-otp', otpSendLimiter, sendOtp);
+router.post('/verify-otp', otpVerifyLimiter, verifyOtp);
 router.get('/me', protectCustomer, getMe);
 
 module.exports = router;

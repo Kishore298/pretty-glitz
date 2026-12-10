@@ -228,8 +228,21 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
     setSaving(true);
     setError('');
 
+    const trimmedCat = (formData.category || '').trim();
+    const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(trimmedCat);
+    const isArtificialFlowers = /^artificial\s+flowers$/i.test(trimmedCat);
+
+    // Mandatory subcategory check for Designer Glass Bangles and Artificial Flowers
+    if ((isDesignerGlassBangles || isArtificialFlowers) && !String(formData.subcategoryId || '').trim()) {
+      const msg = `Please select a Subcategory / Type for ${isDesignerGlassBangles ? 'Designer Glass Bangles' : 'Artificial Flowers'}.`;
+      setError(msg);
+      toast.error(msg);
+      setSaving(false);
+      return;
+    }
+
     // If Designer Glass Bangles, perform comprehensive variation validation
-    if (/^(designer\s+)?glass\s+bangles$/i.test(formData.category || '')) {
+    if (isDesignerGlassBangles) {
       const variants = formData.colorVariants || [];
       if (variants.length > 0) {
         // 1. Check for empty colour names
@@ -300,7 +313,9 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
-      setError('Error saving product. Please verify fields and try again.');
+      const msg = err.response?.data?.message || 'Error saving product. Please verify fields and try again.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
@@ -459,7 +474,13 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                       'Main Category *',
                       <AdminDropdown
                         value={formData.category}
-                        onChange={(val) => setFormData((prev) => ({ ...prev, category: val }))}
+                        onChange={(val) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            category: val,
+                            subcategoryId: prev.category === val ? prev.subcategoryId : '',
+                          }))
+                        }
                         placeholder="Select Category..."
                         options={categories.map((c) => ({ value: c.name, label: c.name }))}
                         style={{ width: '100%' }}
@@ -488,17 +509,17 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                     )}
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      {/* Subcategories are ONLY supported for Designer Glass Bangles and Artificial Flowers */}
+                      {/* Subcategories are mandatory for Designer Glass Bangles and Artificial Flowers */}
                       {(/^(designer\s+)?glass\s+bangles$/i.test(formData.category || '') ||
-                        (formData.category || '').toLowerCase() === 'artificial flowers') &&
+                        /^artificial\s+flowers$/i.test((formData.category || '').trim())) &&
                         field(
-                          'Subcategory / Type',
+                          'Subcategory / Type *',
                           <AdminDropdown
                             value={formData.subcategoryId || ''}
                             onChange={(val) => setFormData((prev) => ({ ...prev, subcategoryId: val }))}
-                            placeholder="-- Choose Subcategory --"
+                            placeholder="-- Choose Subcategory (Required) --"
                             options={[
-                              { value: '', label: '-- Choose Subcategory --' },
+                              { value: '', label: '-- Choose Subcategory (Required) --' },
                               ...subcategories
                                 .filter((s) => {
                                   if (!formData.category) return false;
@@ -506,7 +527,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                                   if (/^(designer\s+)?glass\s+bangles$/i.test(formData.category)) {
                                     return /^(designer\s+)?glass\s+bangles$/i.test(sCat);
                                   }
-                                  if ((formData.category || '').toLowerCase() === 'artificial flowers') {
+                                  if (/^artificial\s+flowers$/i.test((formData.category || '').trim())) {
                                     return /^artificial\s+flowers$/i.test(sCat);
                                   }
                                   return false;
@@ -514,7 +535,8 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                                 .map((s) => ({ value: s._id, label: s.name })),
                             ]}
                             style={{ width: '100%' }}
-                          />
+                          />,
+                          'Required for Designer Glass Bangles & Artificial Flowers'
                         )}
 
                       {formData.category?.toLowerCase() === 'gift box combo' &&

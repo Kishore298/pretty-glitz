@@ -708,7 +708,7 @@ const PushNotifications = () => {
                 type="url"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://... (Cloudinary, web image for rich push)"
+                placeholder="https://api.prettyglitz.in/uploads/media/... (web image for rich push)"
                 style={{
                   width: '100%',
                   padding: '12px 14px',

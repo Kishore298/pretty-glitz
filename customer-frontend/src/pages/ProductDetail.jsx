@@ -26,9 +26,10 @@ import BangleSizeChartModal from '../components/BangleSizeChartModal';
 import ProductImageModal from '../components/ProductImageModal';
 import SwipeGalleryStage from '../components/SwipeGalleryStage';
 import ColorVariationSelector from '../components/ColorVariationSelector';
+import ProductDetailSkeleton from '../components/ProductDetailSkeleton';
 import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
 import { slugify } from '../utils/urlHelper';
-import logoImg from '../assets/pretty-glitz-logo.png';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const ProductDetail = () => {
   const { isDark } = useTheme();
@@ -36,8 +37,14 @@ const ProductDetail = () => {
   const location = useLocation();
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
+  const [relatedTriggered, setRelatedTriggered] = useState(false);
+  const [showAllRelated, setShowAllRelated] = useState(false);
+  const relatedSentinelRef = useRef(null);
   const [productsByCategory, setProductsByCategory] = useState({});
   const [activeCategoryTab, setActiveCategoryTab] = useState('ALL');
+  const [discoveryVisibleLimit, setDiscoveryVisibleLimit] = useState(12);
+  const [discoveryTriggered, setDiscoveryTriggered] = useState(false);
+  const discoverySentinelRef = useRef(null);
 
   // Variation States
   const [selectedColor, setSelectedColor] = useState(null);
@@ -65,7 +72,12 @@ const ProductDetail = () => {
     setActiveCustomImage(null);
     setSelectedColor(null);
     setSelectedSize(null);
-    setActiveCustomImage(null);
+    setRelatedProducts([]);
+    setRelatedTriggered(false);
+    setShowAllRelated(false);
+    setDiscoveryVisibleLimit(12);
+    setDiscoveryTriggered(false);
+    setProductsByCategory({});
     setError('');
     fetchProduct();
     const hasRestoreState = Boolean(
@@ -92,7 +104,24 @@ const ProductDetail = () => {
 
   const fetchProduct = async () => {
     try {
-      const { data } = await api.get(`/products/${encodeURIComponent(id)}`);
+      // Consume early <head> guest prefetch when available to break HTML -> JS -> API waterfall
+      let data = null;
+      const prefetch = typeof window !== 'undefined' ? window.__PG_PRODUCT_PREFETCH__ : null;
+      if (prefetch && prefetch.key === id && prefetch.promise) {
+        try {
+          data = await prefetch.promise;
+        } catch {
+          data = null;
+        } finally {
+          window.__PG_PRODUCT_PREFETCH__ = null;
+        }
+      }
+
+      if (!data || !data._id) {
+        const res = await api.get(`/products/${encodeURIComponent(id)}`);
+        data = res.data;
+      }
+
       setProduct(data);
 
       // If accessed via MongoDB ObjectId, smoothly update the URL to friendly product slug
@@ -114,19 +143,51 @@ const ProductDetail = () => {
         const sorted = [...data.pieceCounts].sort((a, b) => a.count - b.count);
         setSelectedPieceCount(sorted[0]);
       }
+    } catch (err) { console.error(err); }
+  };
 
-      // Fetch related products (all other products in the same category)
-      if (data.category) {
-        const rel = await api.get(`/products?category=${encodeURIComponent(data.category)}`);
-        setRelatedProducts(rel.data.filter(p => p._id !== data._id && p.isActive !== false));
+  // Defer "Complete Your Look" same-category fetch/render until scrolled near viewport
+  useEffect(() => {
+    if (!product?.category || relatedTriggered) return undefined;
+    const triggerRelated = async () => {
+      setRelatedTriggered(true);
+      try {
+        const rel = await api.get(`/products?category=${encodeURIComponent(product.category)}`);
+        setRelatedProducts(rel.data.filter(p => p._id !== product._id && p.isActive !== false));
+      } catch (e) {
+        console.error('Error fetching related products:', e);
       }
+    };
 
-      // Fetch all products across all other categories to display all collections
+    const el = relatedSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      const t = setTimeout(triggerRelated, 1200);
+      return () => clearTimeout(t);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          triggerRelated();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [product, relatedTriggered]);
+
+  // Defer loading all-catalog discovery products until user scrolls near the bottom section
+  useEffect(() => {
+    if (!product || discoveryTriggered) return undefined;
+    const triggerFetch = async () => {
+      setDiscoveryTriggered(true);
       try {
         const allRes = await api.get('/products');
         const grouped = {};
         allRes.data.forEach(p => {
-          if (!p.category || p.category === data.category || p._id === data._id || p.isActive === false) return;
+          if (!p.category || p.category === product.category || p._id === product._id || p.isActive === false) return;
           if (!grouped[p.category]) grouped[p.category] = [];
           grouped[p.category].push(p);
         });
@@ -134,8 +195,26 @@ const ProductDetail = () => {
       } catch (e) {
         console.error('Error fetching discovery products:', e);
       }
-    } catch (err) { console.error(err); }
-  };
+    };
+
+    const el = discoverySentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      const t = setTimeout(triggerFetch, 1500);
+      return () => clearTimeout(t);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          triggerFetch();
+        }
+      },
+      { rootMargin: '500px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [product, discoveryTriggered]);
 
   // Combined gallery thumbnails: showcase images first, followed by each color variant's images
   const allGalleryThumbnails = React.useMemo(() => {
@@ -391,11 +470,7 @@ const ProductDetail = () => {
     });
   };
 
-  if (!product) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div className="skeleton" style={{ width: 120, height: 120, borderRadius: '50%' }} />
-    </div>
-  );
+  if (!product) return <ProductDetailSkeleton />;
 
   const currentGalleryIndex = Math.max(0, allGalleryThumbnails.findIndex(t => t.url === currentMainImageUrl));
 
@@ -432,7 +507,7 @@ const ProductDetail = () => {
                 }
               }}
               alt={product.name}
-              imageWidth={1200}
+              imageWidth={800}
               priority
               borderRadius={5}
               hasCornerButton
@@ -529,7 +604,7 @@ const ProductDetail = () => {
 
           {/* ── Product Info ───────────────────────────────────── */}
           <div className="product-info-wrapper">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+            <div>
 
               {/* Toast for copied link */}
               {copyToast && (
@@ -776,16 +851,23 @@ const ProductDetail = () => {
                     /* Quantity Stepper when variant is in cart */
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                       <div className="product-cart-stepper">
-                        <button onClick={handleDecrease} className="product-cart-stepper-btn">
+                        <button
+                          type="button"
+                          onClick={handleDecrease}
+                          className="product-cart-stepper-btn"
+                          aria-label="Decrease quantity"
+                        >
                           <Minus size={16} />
                         </button>
                         <span className="product-cart-stepper-qty">
                           {cartVariantQty}
                         </span>
                         <button
+                          type="button"
                           onClick={handleIncrease}
                           disabled={isMaxReached}
                           className="product-cart-stepper-btn"
+                          aria-label="Increase quantity"
                           style={{
                             opacity: isMaxReached ? 0.35 : 1,
                             cursor: isMaxReached ? 'not-allowed' : 'pointer',
@@ -950,99 +1032,131 @@ const ProductDetail = () => {
                 </div>
               </div>
 
-            </motion.div>
+            </div>
           </div>
         </div>
 
-        {/* ── Same-Category & Subcategory Section: Complete Your Look ───── */}
-        {relatedProducts.length > 0 && (
-          <div className="product-related-section">
-            <div className="product-related-header">
-              <h2 className="product-related-title complete-your-look-title">
-                Complete Your Look
-              </h2>
-              <p className="product-related-subtitle">
-                Other handcrafted designs from the {product.category} collection with complete details & specifications
-              </p>
-              <LotusDivider style={{ margin: '4px auto 6px' }} />
-            </div>
+        {/* Sentinel to defer "Complete Your Look" fetch/mount until scrolled near */}
+        <div ref={relatedSentinelRef} style={{ height: 1 }} aria-hidden="true" />
 
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 0,
-            }}>
-              {relatedProducts.map((relProduct, idx) => (
-                <motion.div
-                  key={relProduct._id}
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: idx * 0.08 }}
-                >
-                  <CollectionProductDetailCard
-                    product={relProduct}
-                    isLast={idx === relatedProducts.length - 1}
-                  />
-                </motion.div>
-              ))}
+        {/* ── Same-Category & Subcategory Section: Complete Your Look ───── */}
+        {relatedProducts.length > 0 && (() => {
+          const displayedRelated = showAllRelated ? relatedProducts : relatedProducts.slice(0, 4);
+          return (
+            <div className="product-related-section">
+              <div className="product-related-header">
+                <h2 className="product-related-title complete-your-look-title">
+                  Complete Your Look
+                </h2>
+                <p className="product-related-subtitle">
+                  Other handcrafted designs from the {product.category} collection with complete details & specifications
+                </p>
+                <LotusDivider style={{ margin: '4px auto 6px' }} />
+              </div>
+
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0,
+              }}>
+                {displayedRelated.map((relProduct, idx) => (
+                  <div key={relProduct._id}>
+                    <CollectionProductDetailCard
+                      product={relProduct}
+                      isLast={idx === displayedRelated.length - 1}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {!showAllRelated && relatedProducts.length > 4 && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRelated(true)}
+                    className="category-tab-pill active"
+                    style={{ padding: '10px 22px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Show All {relatedProducts.length} {product.category} Designs
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
+
+        {/* Sentinel to lazy-fetch cross-category discovery products when scrolling near */}
+        <div ref={discoverySentinelRef} style={{ height: 1 }} aria-hidden="true" />
 
         {/* ── Cross-Category Discovery: More to Explore Across Collections ── */}
-        {Object.keys(productsByCategory).length > 0 && (
-          <div className="product-related-section" style={{ marginTop: 28, paddingTop: 24 }}>
-            <div className="product-related-header" style={{ marginBottom: 14 }}>
-              <h2 className="product-related-title">
-                More to Explore Across Collections
-              </h2>
-              <p className="product-related-subtitle" style={{ marginTop: 4, marginBottom: 0 }}>
-                Discover handcrafted bangles and timeless jewellery
-              </p>
-            </div>
+        {Object.keys(productsByCategory).length > 0 && (() => {
+          const fullDiscoveryList = activeCategoryTab === 'ALL'
+            ? Object.values(productsByCategory).flat()
+            : productsByCategory[activeCategoryTab] || [];
+          const displayedDiscoveryList = fullDiscoveryList.slice(0, discoveryVisibleLimit);
+          return (
+            <div className="product-related-section" style={{ marginTop: 28, paddingTop: 24 }}>
+              <div className="product-related-header" style={{ marginBottom: 14 }}>
+                <h2 className="product-related-title">
+                  More to Explore Across Collections
+                </h2>
+                <p className="product-related-subtitle" style={{ marginTop: 4, marginBottom: 0 }}>
+                  Discover handcrafted bangles and timeless jewellery
+                </p>
+              </div>
 
-            {/* Category Filter Tab Pills */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              overflowX: 'auto',
-              padding: '4px 4px 10px 4px',
-              marginBottom: 16,
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-            }}>
-              <button
-                type="button"
-                onClick={() => setActiveCategoryTab('ALL')}
-                className={`category-tab-pill ${activeCategoryTab === 'ALL' ? 'active' : ''}`}
-              >
-                ✨ All Collections ({Object.values(productsByCategory).reduce((acc, curr) => acc + curr.length, 0)})
-              </button>
-              {Object.keys(productsByCategory).map(catName => (
+              {/* Category Filter Tab Pills */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                overflowX: 'auto',
+                padding: '4px 4px 10px 4px',
+                marginBottom: 16,
+                scrollbarWidth: 'none',
+                msOverflowStyle: 'none',
+              }}>
                 <button
-                  key={catName}
                   type="button"
-                  onClick={() => setActiveCategoryTab(catName)}
-                  className={`category-tab-pill ${activeCategoryTab === catName ? 'active' : ''}`}
+                  onClick={() => { setActiveCategoryTab('ALL'); setDiscoveryVisibleLimit(12); }}
+                  className={`category-tab-pill ${activeCategoryTab === 'ALL' ? 'active' : ''}`}
                 >
-                  {catName} ({productsByCategory[catName].length})
+                  ✨ All Collections ({Object.values(productsByCategory).reduce((acc, curr) => acc + curr.length, 0)})
                 </button>
-              ))}
-            </div>
+                {Object.keys(productsByCategory).map(catName => (
+                  <button
+                    key={catName}
+                    type="button"
+                    onClick={() => { setActiveCategoryTab(catName); setDiscoveryVisibleLimit(12); }}
+                    className={`category-tab-pill ${activeCategoryTab === catName ? 'active' : ''}`}
+                  >
+                    {catName} ({productsByCategory[catName].length})
+                  </button>
+                ))}
+              </div>
 
-            {/* Products Grid for Selected Category Tab */}
-            <div className="product-grid-4">
-              {(activeCategoryTab === 'ALL'
-                ? Object.values(productsByCategory).flat()
-                : productsByCategory[activeCategoryTab] || []
-              ).map((prod) => (
-                <ProductCard key={prod._id} product={prod} />
-              ))}
+              {/* Products Grid for Selected Category Tab */}
+              <div className="product-grid-4">
+                {displayedDiscoveryList.map((prod) => (
+                  <ProductCard key={prod._id} product={prod} />
+                ))}
+              </div>
+
+              {fullDiscoveryList.length > discoveryVisibleLimit && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 22 }}>
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryVisibleLimit((prev) => prev + 12)}
+                    className="category-tab-pill active"
+                    style={{ padding: '10px 22px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Load More Designs ({fullDiscoveryList.length - discoveryVisibleLimit} more)
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
       </div>
 

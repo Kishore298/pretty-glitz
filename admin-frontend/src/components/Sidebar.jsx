@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { getStorefrontUrl } from '../config/constants';
 import {
   LayoutDashboard,
   BarChart3,
@@ -127,7 +128,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
         {/* View Storefront Quick Link */}
         <a
-          href="http://localhost:3000"
+          href={getStorefrontUrl()}
           target="_blank"
           rel="noopener noreferrer"
           style={{

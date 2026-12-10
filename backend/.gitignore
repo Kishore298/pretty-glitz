@@ -20,6 +20,10 @@ env
 .env.test.local
 .env.production.local
 
+# uploaded runtime media & migration backups
+/uploads
+scripts/migration-backup-*.json
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

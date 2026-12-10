@@ -311,7 +311,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             activeIndex={activeImg}
             onIndexChange={navigateToImageIndex}
             alt={product.name}
-            imageWidth={1000}
+            imageWidth={800}
             hasCornerButton
             showDotsBackground={false}
           >
@@ -400,7 +400,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
 
         {/* ── Right Column: Info Wrapper (Identical to Product Detail Section) ── */}
         <div className="product-info-wrapper">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+          <div>
 
             {/* Toast for copied link */}
             {copyToast && (
@@ -847,7 +847,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
               </div>
             </div>
 
-          </motion.div>
+          </div>
         </div>
 
       </div>
