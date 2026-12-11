@@ -270,6 +270,7 @@ const ProductImageModal = ({
               imageWidth={1600}
               priority
               borderRadius={14}
+              showDotsBackground={false}
               style={{
                 aspectRatio: aspectRatio || '1 / 1',
               }}

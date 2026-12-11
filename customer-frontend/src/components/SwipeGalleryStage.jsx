@@ -23,7 +23,7 @@ const SwipeGalleryStage = ({
   priority = false,
   borderRadius = 0,
   hasCornerButton = false,
-  showDotsBackground = true,
+  showDotsBackground = false,
   className = '',
   style = {},
   children,

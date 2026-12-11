@@ -2564,20 +2564,21 @@ section,
   }
 }
 
-/* Slide Indicators (Pills / Dots) — 24×24 touch target wrapper around compact visual pill */
+/* Slide Indicators (Pills / Dots) — compact narrow sizing matching product gallery dots */
 .hero-carousel-dots {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   padding: 6px 0 2px;
   position: relative;
   z-index: 10;
 }
 
 .hero-carousel-dot {
-  min-width: 24px;
-  height: 24px;
+  min-width: 12px;
+  width: 12px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2588,12 +2589,12 @@ section,
 }
 
 .hero-carousel-dot-pill {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--text-secondary);
   opacity: 0.35;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.22s ease, opacity 0.22s ease, background-color 0.22s ease;
 }
 
 .hero-carousel-dot:hover .hero-carousel-dot-pill {
@@ -2601,14 +2602,15 @@ section,
 }
 
 .hero-carousel-dot.active {
-  min-width: 28px;
+  min-width: 20px;
+  width: 20px;
 }
 
 .hero-carousel-dot.active .hero-carousel-dot-pill {
-  width: 24px;
+  width: 18px;
   opacity: 1;
-  background: var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2));
-  box-shadow: 0 2px 8px rgba(196, 56, 108, 0.4);
+  background: var(--accent, #C4386C);
+  box-shadow: 0 0 6px rgba(196, 56, 108, 0.55);
 }
 
 /* Banner Explore Collection CTA — Progressively scaled larger according to screen size */
