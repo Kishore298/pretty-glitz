@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
@@ -18,7 +18,7 @@ const SwipeGalleryStage = ({
   onIndexChange,
   onStageClick,
   alt = 'Product image',
-  imageWidth = 800,
+  imageWidth = 1600,
   sizes = '(max-width: 768px) 100vw, 660px',
   priority = false,
   borderRadius = 0,
@@ -48,14 +48,53 @@ const SwipeGalleryStage = ({
 
   const safeCount = images.length;
   const clampedIndex = safeCount > 0 ? Math.max(0, Math.min(activeIndex, safeCount - 1)) : 0;
+  const prevIndexRef = useRef(clampedIndex);
+  const crossfadeTimerRef = useRef(null);
+  const [crossfadeOverlay, setCrossfadeOverlay] = useState(null);
 
-  // Keep track synced to clampedIndex whenever index changes externally
+  // Keep track synced to clampedIndex whenever index changes externally.
+  // For adjacent steps (|delta| <= 1), animate GPU translate3d slide.
+  // For multi-slide jumps (e.g. clicking a color swatch), snap track + crossfade smoothly.
   useEffect(() => {
     const track = trackRef.current;
+    const prevIdx = prevIndexRef.current;
+    const delta = Math.abs(clampedIndex - prevIdx);
+    prevIndexRef.current = clampedIndex;
+
     if (!track) return;
-    track.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
-    track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
-  }, [clampedIndex]);
+
+    if (delta > 1) {
+      const prevItem = images[prevIdx];
+      const prevRawUrl = typeof prevItem === 'string' ? prevItem : prevItem?.url;
+      const isPrevLogo = !prevRawUrl || (typeof prevRawUrl === 'string' && (prevRawUrl === logoImg || prevRawUrl.includes('pretty-glitz-logo')));
+      const prevSrc = !isPrevLogo ? optimizeImageUrl(prevRawUrl, imageWidth) : logoImg;
+
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
+
+      if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
+      setCrossfadeOverlay({ src: prevSrc, isLogo: isPrevLogo, fading: false });
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setCrossfadeOverlay((cur) => (cur ? { ...cur, fading: true } : null));
+        });
+      });
+
+      crossfadeTimerRef.current = setTimeout(() => {
+        setCrossfadeOverlay(null);
+      }, 280);
+    } else {
+      track.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
+    }
+  }, [clampedIndex, images, imageWidth]);
+
+  useEffect(() => {
+    return () => {
+      if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
+    };
+  }, []);
 
   // Auto-center active dot when many images overflow compact pill
   useEffect(() => {
@@ -253,7 +292,7 @@ const SwipeGalleryStage = ({
             const shouldLoadEager = priority && isActiveSlide;
             const optSrc = !isLogoPlaceholder ? optimizeImageUrl(rawUrl, imageWidth) : logoImg;
             const srcSet = !isLogoPlaceholder
-              ? getResponsiveImageSrcSet(rawUrl, [400, imageWidth, Math.min(1200, Math.round(imageWidth * 1.5))])
+              ? getResponsiveImageSrcSet(rawUrl, [800, 1600])
               : undefined;
             return (
               <div
@@ -329,7 +368,30 @@ const SwipeGalleryStage = ({
         )}
       </div>
 
-      {/* Dot Indicators — windowed to max 7 dots so 24×24 touch targets never overlap or overflow */}
+      {/* Smooth Crossfade Overlay when jumping across non-adjacent slides (e.g. colour swatches) */}
+      {crossfadeOverlay && (
+        <img
+          src={crossfadeOverlay.src}
+          alt=""
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: crossfadeOverlay.isLogo ? 'contain' : 'cover',
+            padding: crossfadeOverlay.isLogo ? '28px' : 0,
+            boxSizing: 'border-box',
+            borderRadius,
+            opacity: crossfadeOverlay.fading ? 0 : 1,
+            transition: 'opacity 0.26s ease-out',
+            pointerEvents: 'none',
+            zIndex: 2,
+          }}
+        />
+      )}
+
+      {/* Dot Indicators — compact gap & windowed dots without cluttering numeric counter */}
       {safeCount > 1 && (() => {
         const MAX_DOTS = 7;
         const startIdx = safeCount > MAX_DOTS
@@ -351,7 +413,7 @@ const SwipeGalleryStage = ({
               transform: 'translateX(-50%)',
               display: 'flex',
               alignItems: 'center',
-              gap: 2,
+              gap: 3,
               zIndex: 5,
               padding: showDotsBackground ? '3px 8px' : '2px 4px',
               borderRadius: showDotsBackground ? 999 : 0,
@@ -379,9 +441,9 @@ const SwipeGalleryStage = ({
                   title={`Photo ${dotIdx + 1} of ${safeCount}`}
                   style={{
                     flexShrink: 0,
-                    minWidth: 24,
-                    width: isCurrent ? 26 : 24,
-                    height: 24,
+                    minWidth: 12,
+                    width: isCurrent ? 20 : 12,
+                    height: 20,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -407,23 +469,6 @@ const SwipeGalleryStage = ({
                 </button>
               );
             })}
-            {safeCount > MAX_DOTS && (
-              <span
-                aria-hidden="true"
-                style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  padding: '2px 6px',
-                  borderRadius: 999,
-                  background: 'rgba(15, 12, 18, 0.65)',
-                  marginLeft: 2,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {clampedIndex + 1}/{safeCount}
-              </span>
-            )}
           </div>
         );
       })()}

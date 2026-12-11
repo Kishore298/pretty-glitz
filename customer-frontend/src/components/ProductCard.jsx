@@ -6,7 +6,9 @@ import { useWishlist } from '../context/WishlistContext';
 import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import { ShoppingBag, Plus, Minus, Sparkles, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getProductUrl } from '../utils/urlHelper';
+import { formatProductName } from '../utils/formatHelper';
 import { sortSizesAscending } from '../utils/sizeHelper';
+import { resolveStock } from '../utils/stockValidator';
 import ProductImageModal from './ProductImageModal';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
@@ -81,9 +83,10 @@ const ProductCard = ({ product, showVariants = false }) => {
   const inCart = isInCart(product._id);
   const cartQty = getCartItemQuantity(product._id);
 
-  // Authoritative out-of-stock check (Scenario A: tracked 0 stock; Scenario B: inStock false)
-  const isOutOfStock = !product.inStock || (typeof product.inStockCount === 'number' && product.inStockCount <= 0);
-  const isMaxReached = typeof product.inStockCount === 'number' && cartQty >= product.inStockCount;
+  // Authoritative out-of-stock check across all colour variants & sizes
+  const stockInfo = resolveStock(product);
+  const isOutOfStock = !stockInfo.isAvailable;
+  const isMaxReached = stockInfo.isStockTracked && cartQty >= stockInfo.availableStock;
 
   const discountPercent = product.originalPrice
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
@@ -160,10 +163,10 @@ const ProductCard = ({ product, showVariants = false }) => {
         >
           {currentImage ? (
             <img
-              src={optimizeImageUrl(currentImage.url, 400)}
-              srcSet={getResponsiveImageSrcSet(currentImage.url, [240, 400, 600])}
-              sizes="(max-width: 640px) 48vw, 280px"
-              alt={`${product.name} showcase`}
+              src={optimizeImageUrl(currentImage.url, 800)}
+              srcSet={getResponsiveImageSrcSet(currentImage.url, [400, 800, 1600])}
+              sizes="(max-width: 640px) 48vw, 320px"
+              alt={`${formatProductName(product.name)} showcase`}
               loading="lazy"
               decoding="async"
               onError={(e) => {
@@ -402,7 +405,7 @@ const ProductCard = ({ product, showVariants = false }) => {
             transition: 'color 0.2s ease',
             width: '100%',
           }}>
-            {product.name}
+            {formatProductName(product.name)}
           </h3>
 
           {/* Variant Indicators & Stock Badge (Rich Mode) */}

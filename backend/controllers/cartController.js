@@ -35,25 +35,40 @@ const resolvePrice = (product, pieceCount) => {
  * Returns { ok: true, availableStock, allowedQty, colorVariantId, colorName, sizeVariantId, size, price }
  * or { ok: false, reason }.
  */
+const isSizeAvailable = (s) =>
+  Boolean(s) && s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0);
+
 const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVariantId = null, size = null) => {
-  if (!product || product.isActive === false || product.inStock === false) {
+  if (!product || product.isActive === false) {
+    return { ok: false, reason: 'Product is not available.' };
+  }
+
+  const hasColorVariants = Array.isArray(product.colorVariants) && product.colorVariants.length > 0;
+  const hasTopSizes = Array.isArray(product.sizes) && product.sizes.length > 0;
+
+  if (!hasColorVariants && !hasTopSizes && product.inStock === false) {
     return { ok: false, reason: 'Product is not available.' };
   }
 
   // 1. If product has color variations, enforce variant stock rules
-  if (product.colorVariants && product.colorVariants.length > 0) {
+  if (hasColorVariants) {
     let colorVar = null;
     if (colorVariantId) {
       colorVar = (product.colorVariants.id && product.colorVariants.id(colorVariantId)) ||
                  product.colorVariants.find((c) => c._id?.toString() === colorVariantId.toString());
     } else {
-      colorVar = product.colorVariants.find((c) => c.isDefault) || product.colorVariants[0];
+      const def = product.colorVariants.find((c) => c.isDefault);
+      const hasDefStock = def && def.inStock !== false && (!def.sizes?.length || def.sizes.some(isSizeAvailable));
+      colorVar = hasDefStock
+        ? def
+        : product.colorVariants.find((c) => c.inStock !== false && (!c.sizes?.length || c.sizes.some(isSizeAvailable))) || def || product.colorVariants[0];
     }
 
     if (!colorVar) {
       return { ok: false, reason: 'Selected colour variant is not available.' };
     }
-    if (colorVar.inStock === false) {
+    const colorHasInStockSize = Array.isArray(colorVar.sizes) && colorVar.sizes.length > 0 && colorVar.sizes.some(isSizeAvailable);
+    if (colorVar.inStock === false && !colorHasInStockSize) {
       return { ok: false, reason: `Colour variant "${colorVar.colorName}" is currently out of stock.` };
     }
 
@@ -84,6 +99,9 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
     }
 
     // Color variant with no specific size matched
+    if (Array.isArray(colorVar.sizes) && colorVar.sizes.length > 0 && !colorHasInStockSize) {
+      return { ok: false, reason: `Colour variant "${colorVar.colorName}" is currently out of stock.` };
+    }
     return {
       ok: true,
       availableStock: null,
@@ -97,9 +115,12 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
   }
 
   // 2. If product has size-wise stock (e.g. Wedding Bangles, Antique Bangles, Valaikaappu Bangles)
-  if (product.sizes && product.sizes.length > 0 && size) {
-    const matchedSize = product.sizes.find((s) => s.size === size);
-    if (matchedSize) {
+  if (hasTopSizes) {
+    if (size) {
+      const matchedSize = product.sizes.find((s) => s.size === size);
+      if (!matchedSize) {
+        return { ok: false, reason: `Size ${size} is currently unavailable.` };
+      }
       if (matchedSize.inStock === false || (typeof matchedSize.stockCount === 'number' && matchedSize.stockCount <= 0)) {
         return { ok: false, reason: `Size ${matchedSize.size} is currently out of stock.` };
       }
@@ -116,6 +137,20 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
         price: resolvePrice(product),
       };
     }
+    const firstAvailableSize = product.sizes.find(isSizeAvailable);
+    if (!firstAvailableSize) {
+      return { ok: false, reason: 'All sizes for this product are currently out of stock.' };
+    }
+    return {
+      ok: true,
+      availableStock: typeof firstAvailableSize.stockCount === 'number' ? firstAvailableSize.stockCount : null,
+      allowedQty: requestedQty,
+      colorVariantId: null,
+      colorName: null,
+      sizeVariantId: firstAvailableSize._id || null,
+      size: firstAvailableSize.size,
+      price: resolvePrice(product),
+    };
   }
 
   // 3. Standard product stock check
@@ -150,6 +185,28 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
   };
 };
 
+/**
+ * Filter out any orphaned cart rows whose referenced Product was deleted from DB.
+ * Lazily persists pruning so future fetches stay clean without crashing clients.
+ */
+const sanitizePopulatedCart = async (cartDoc) => {
+  if (!cartDoc || !Array.isArray(cartDoc.items)) return cartDoc;
+  const originalLen = cartDoc.items.length;
+  const validItems = cartDoc.items.filter(
+    (item) => item && item.product && typeof item.product === 'object' && item.product._id
+  );
+  if (validItems.length !== originalLen && cartDoc._id) {
+    const validKeys = validItems.map((i) => i.variantKey);
+    Cart.updateOne(
+      { _id: cartDoc._id },
+      { $pull: { items: { variantKey: { $nin: validKeys } } } }
+    ).catch(() => {});
+  }
+  const plain = typeof cartDoc.toObject === 'function' ? cartDoc.toObject() : { ...cartDoc };
+  plain.items = validItems;
+  return plain;
+};
+
 // ─── GET /api/cart ────────────────────────────────────────────────────────────
 
 const getCart = async (req, res) => {
@@ -158,7 +215,8 @@ const getCart = async (req, res) => {
       'items.product',
       'name price originalPrice images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants'
     );
-    return res.status(200).json({ cart: cart || { userId: req.user.userId, items: [] } });
+    const safeCart = cart ? await sanitizePopulatedCart(cart) : { userId: req.user.userId, items: [] };
+    return res.status(200).json({ cart: safeCart });
   } catch (err) {
     console.error('[cart] getCart error:', err);
     return res.status(500).json({ message: 'Failed to fetch cart.' });
@@ -238,7 +296,7 @@ const addItem = async (req, res) => {
       ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
     }
 
-    return res.status(200).json({ cart: updated });
+    return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
   } catch (err) {
     console.error('[cart] addItem error:', err);
     return res.status(500).json({ message: 'Failed to add item to cart.' });
@@ -261,7 +319,7 @@ const updateItem = async (req, res) => {
         { $pull: { items: { variantKey } } },
         { returnDocument: 'after' }
       ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
-      return res.status(200).json({ cart: updated });
+      return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
     }
 
     // Fetch the product to validate stock
@@ -283,7 +341,7 @@ const updateItem = async (req, res) => {
       { returnDocument: 'after' }
     ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
 
-    return res.status(200).json({ cart: updated });
+    return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
   } catch (err) {
     console.error('[cart] updateItem error:', err);
     return res.status(500).json({ message: 'Failed to update cart item.' });
@@ -300,7 +358,7 @@ const removeItem = async (req, res) => {
       { $pull: { items: { variantKey } } },
       { returnDocument: 'after' }
     ).populate('items.product', 'name price images inStock category');
-    return res.status(200).json({ cart: updated || { items: [] } });
+    return res.status(200).json({ cart: updated ? await sanitizePopulatedCart(updated) : { items: [] } });
   } catch (err) {
     console.error('[cart] removeItem error:', err);
     return res.status(500).json({ message: 'Failed to remove cart item.' });
@@ -408,7 +466,7 @@ const mergeCart = async (req, res) => {
       .session(session);
 
     const responsePayload = {
-      cart:         populated,
+      cart:         await sanitizePopulatedCart(populated),
       mergedCount:  guestItems.length - skipped.length,
       skipped,
     };

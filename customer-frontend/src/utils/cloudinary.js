@@ -68,18 +68,18 @@ export const optimizeImageUrl = (url, options = 600) => {
 /**
  * Generates responsive srcset string for local MilesWeb WebP or Cloudinary images.
  */
-export const getResponsiveImageSrcSet = (url, widths = [400, 800, 1200]) => {
+export const getResponsiveImageSrcSet = (url, widths = [400, 800, 1600]) => {
   if (!url || typeof url !== 'string') return undefined;
 
   if (LOCAL_MEDIA_WEBP_RE.test(url)) {
     const seenUrls = new Set();
     const entries = [];
     widths.forEach((w) => {
-      const variantWidth = w <= 240 ? 200 : w <= 500 ? 400 : w <= 900 ? 800 : 1200;
-      const variantUrl = optimizeImageUrl(url, variantWidth);
+      const descriptorWidth = w <= 240 ? 200 : w <= 500 ? 400 : w <= 900 ? 800 : w;
+      const variantUrl = optimizeImageUrl(url, descriptorWidth);
       if (variantUrl && !seenUrls.has(variantUrl)) {
         seenUrls.add(variantUrl);
-        entries.push(`${variantUrl} ${variantWidth}w`);
+        entries.push(`${variantUrl} ${descriptorWidth}w`);
       }
     });
     return entries.length > 1 ? entries.join(', ') : undefined;

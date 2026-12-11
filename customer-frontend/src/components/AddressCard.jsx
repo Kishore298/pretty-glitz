@@ -10,6 +10,7 @@ const AddressCard = ({
   onDelete = null,
   onSetDefault = null,
   selectable = false,
+  compact = false,
 }) => {
   const { isDark } = useTheme();
 
@@ -30,26 +31,26 @@ const AddressCard = ({
         border: isSelected
           ? '2px solid var(--accent, #C4386C)'
           : (isDefault ? '1.5px solid rgba(201, 168, 76, 0.45)' : '1px solid var(--border)'),
-        borderRadius: 16,
-        padding: '18px 20px',
+        borderRadius: compact ? 13 : 16,
+        padding: compact ? '12px 14px' : '18px 20px',
         position: 'relative',
         cursor: selectable ? 'pointer' : 'default',
         boxShadow: isSelected
-          ? '0 6px 20px rgba(196, 56, 108, 0.2)'
+          ? '0 4px 14px rgba(196, 56, 108, 0.16)'
           : (isDark ? '0 4px 12px rgba(0,0,0,0.2)' : '0 4px 12px rgba(0,0,0,0.03)'),
         transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
     >
       {/* Top Row: Name, Default Badge & Selection Radio */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: compact ? 4 : 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 8 : 10, flexWrap: 'wrap' }}>
           {selectable && (
             <div
               style={{
-                width: 20,
-                height: 20,
+                width: compact ? 17 : 20,
+                height: compact ? 17 : 20,
                 borderRadius: '50%',
-                border: isSelected ? '6px solid var(--accent)' : '2px solid var(--border)',
+                border: isSelected ? `${compact ? 5 : 6}px solid var(--accent)` : '2px solid var(--border)',
                 background: '#FFFFFF',
                 flexShrink: 0,
                 transition: 'all 0.2s ease',
@@ -57,7 +58,7 @@ const AddressCard = ({
             />
           )}
 
-          <span style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text)' }}>
+          <span style={{ fontSize: compact ? '0.9rem' : '0.98rem', fontWeight: 700, color: 'var(--text)' }}>
             {address.name || 'Recipient'}
           </span>
 
@@ -67,9 +68,9 @@ const AddressCard = ({
                 background: 'linear-gradient(135deg, rgba(201, 168, 76, 0.2), rgba(201, 168, 76, 0.1))',
                 border: '1px solid rgba(201, 168, 76, 0.4)',
                 color: '#C9A84C',
-                padding: '2px 8px',
+                padding: compact ? '1px 6px' : '2px 8px',
                 borderRadius: 6,
-                fontSize: '0.68rem',
+                fontSize: compact ? '0.62rem' : '0.68rem',
                 fontWeight: 700,
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
@@ -78,27 +79,35 @@ const AddressCard = ({
                 gap: 4,
               }}
             >
-              <Star size={10} style={{ fill: '#C9A84C' }} /> Default
+              <Star size={compact ? 9 : 10} style={{ fill: '#C9A84C' }} /> Default
             </span>
           )}
         </div>
 
         {isSelected && (
-          <CheckCircle2 size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <CheckCircle2 size={compact ? 16 : 18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
         )}
       </div>
 
       {/* Address Details */}
-      <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '6px 0 10px', paddingLeft: selectable ? 30 : 0 }}>
-        <div style={{ color: 'var(--text)', fontWeight: 500, marginBottom: 2 }}>
+      <div
+        style={{
+          fontSize: compact ? '0.79rem' : '0.86rem',
+          color: 'var(--text-secondary)',
+          lineHeight: compact ? 1.4 : 1.5,
+          margin: compact ? '2px 0 6px' : '6px 0 10px',
+          paddingLeft: selectable ? (compact ? 25 : 30) : 0,
+        }}
+      >
+        <div style={{ color: 'var(--text)', fontWeight: 500, marginBottom: 1 }}>
           {fullAddress}
         </div>
         <div>
           {cityState} {pin}
         </div>
         {address.mobile && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-            <Phone size={12} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: compact ? 2 : 4, color: 'var(--text-secondary)', fontSize: compact ? '0.76rem' : '0.82rem' }}>
+            <Phone size={11} />
             <span>+91 {address.mobile}</span>
           </div>
         )}
@@ -110,11 +119,11 @@ const AddressCard = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
-          gap: 12,
+          gap: 10,
           borderTop: '1px solid var(--border)',
-          paddingTop: 10,
-          marginTop: 10,
-          paddingLeft: selectable ? 30 : 0,
+          paddingTop: compact ? 6 : 10,
+          marginTop: compact ? 6 : 10,
+          paddingLeft: selectable ? (compact ? 25 : 30) : 0,
         }}
       >
         {!isDefault && onSetDefault && (

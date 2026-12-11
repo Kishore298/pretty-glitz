@@ -7,6 +7,8 @@ import { useTheme } from '../context/ThemeContext';
 import { CartContext } from '../context/CartContext';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
+import { goBackInApp } from '../utils/navigationHelper';
+import { formatProductName } from '../utils/formatHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 /**
@@ -49,7 +51,7 @@ const WishlistItemRow = ({ product }) => {
   };
 
   const imageSrc = product.images?.[0]
-    ? optimizeImageUrl(product.images[0].url, 180)
+    ? optimizeImageUrl(product.images[0].url, 400)
     : logoImg;
 
   return (
@@ -91,7 +93,7 @@ const WishlistItemRow = ({ product }) => {
       >
         <img
           src={imageSrc}
-          alt={product.name}
+          alt={formatProductName(product.name)}
           loading="lazy"
           onError={(e) => {
             e.currentTarget.onerror = null;
@@ -126,7 +128,7 @@ const WishlistItemRow = ({ product }) => {
             marginBottom: 3,
           }}
         >
-          {product.name}
+          {formatProductName(product.name)}
         </Link>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -255,7 +257,7 @@ const Wishlist = () => {
           {/* Back button */}
           <button
             type="button"
-            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+            onClick={() => goBackInApp(navigate, '/')}
             aria-label="Go back"
             title="Go back"
             style={{

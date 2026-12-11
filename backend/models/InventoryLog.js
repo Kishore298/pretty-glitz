@@ -90,5 +90,7 @@ const inventoryLogSchema = new mongoose.Schema(
 inventoryLogSchema.index({ createdAt: -1 });
 inventoryLogSchema.index({ productId: 1, createdAt: -1 });
 inventoryLogSchema.index({ category: 1, createdAt: -1 });
+// Keep a rolling 365-day stock audit log to prevent unbounded index/storage bloat
+inventoryLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 });
 
 module.exports = mongoose.model('InventoryLog', inventoryLogSchema);

@@ -8,20 +8,50 @@
  * - Multi-tiered hierarchy: Color Variant -> Size Variant -> Top-Level Sizes -> Simple Product.
  */
 
+export const isSizeRowAvailable = (s) => {
+  if (!s || s.inStock === false) return false;
+  if (typeof s.stockCount === 'number') return s.stockCount > 0;
+  return true;
+};
+
 /**
  * Evaluates whether a colour variation has gone completely out of stock across all of its sizes.
  * If true, that colour variant and its specific images must be excluded from storefront displays.
  */
 export const isColorCompletelyOutOfStock = (cVar) => {
   if (!cVar) return true;
+  if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+    // If color has explicit sizes, availability depends on at least one size being in stock
+    // unless every size row is unavailable.
+    const anySizeAvail = cVar.sizes.some(isSizeRowAvailable);
+    if (!anySizeAvail) return true;
+    return false;
+  }
   if (cVar.inStock === false) return true;
   if (typeof cVar.stockCount === 'number' && cVar.stockCount <= 0) return true;
-  if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
-    return cVar.sizes.every(
-      (s) => s.inStock === false || (typeof s.stockCount === 'number' && s.stockCount <= 0)
-    );
-  }
   return false;
+};
+
+const evaluateSizePool = (sizesArray) => {
+  const availableSizes = sizesArray.filter(isSizeRowAvailable);
+  if (availableSizes.length === 0) {
+    return {
+      isAvailable: false,
+      isStockTracked: false,
+      availableStock: 0,
+      reason: 'All sizes are currently out of stock',
+    };
+  }
+  const hasTracked = availableSizes.some((s) => typeof s.stockCount === 'number');
+  const maxStock = hasTracked
+    ? Math.max(...availableSizes.map((s) => (typeof s.stockCount === 'number' ? s.stockCount : Infinity)))
+    : Infinity;
+  return {
+    isAvailable: true,
+    isStockTracked: false,
+    availableStock: maxStock,
+    reason: '',
+  };
 };
 
 export const resolveStock = (product, size = null, colorVariant = null) => {
@@ -34,8 +64,20 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
     };
   }
 
-  // Master product level availability
-  if (product.isActive === false || product.inStock === false) {
+  if (product.isActive === false) {
+    return {
+      isAvailable: false,
+      isStockTracked: false,
+      availableStock: 0,
+      reason: 'Currently out of stock',
+    };
+  }
+
+  const hasColorVariants = Array.isArray(product.colorVariants) && product.colorVariants.length > 0;
+  const hasTopSizes = Array.isArray(product.sizes) && product.sizes.length > 0;
+
+  // For simple products (no color variants and no sizes), rely on master inStock flag
+  if (!hasColorVariants && !hasTopSizes && product.inStock === false) {
     return {
       isAvailable: false,
       isStockTracked: false,
@@ -45,13 +87,22 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
   }
 
   // 1. Color Variant hierarchy
-  if (product.colorVariants && product.colorVariants.length > 0) {
+  if (hasColorVariants) {
     const colorId = typeof colorVariant === 'object' ? colorVariant?._id : colorVariant;
-    const colorObj = colorId
-      ? product.colorVariants.find(
-          (c) => c._id?.toString() === colorId.toString() || c.colorName === colorId
-        )
-      : product.colorVariants.find((c) => c.isDefault) || product.colorVariants[0];
+    let colorObj = null;
+    if (colorId) {
+      colorObj = product.colorVariants.find(
+        (c) => c._id?.toString() === colorId.toString() || c.colorName === colorId
+      );
+    } else {
+      // If no colour chosen yet, inspect default only if available, otherwise any in-stock colour variant
+      const def = product.colorVariants.find((c) => c.isDefault);
+      colorObj =
+        (def && !isColorCompletelyOutOfStock(def) ? def : null) ||
+        product.colorVariants.find((c) => !isColorCompletelyOutOfStock(c)) ||
+        def ||
+        product.colorVariants[0];
+    }
 
     if (!colorObj) {
       return {
@@ -62,12 +113,12 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
       };
     }
 
-    if (colorObj.inStock === false) {
+    if (isColorCompletelyOutOfStock(colorObj)) {
       return {
         isAvailable: false,
         isStockTracked: false,
         availableStock: 0,
-        reason: `Colour "${colorObj.colorName}" is out of stock`,
+        reason: colorId ? `Colour "${colorObj.colorName}" is out of stock` : 'Currently out of stock',
       };
     }
 
@@ -75,11 +126,15 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
     if (colorObj.sizes && colorObj.sizes.length > 0) {
       const sizeVal = typeof size === 'object' ? size?.size : size;
       const sizeId = typeof size === 'object' ? size?._id : null;
-      const sizeObj = sizeVal
-        ? colorObj.sizes.find(
-            (s) => s.size === sizeVal || (sizeId && s._id?.toString() === sizeId.toString())
-          )
-        : colorObj.sizes[0];
+
+      // If no size has been selected yet, check whether ANY size in this colour is in stock
+      if (!sizeVal && !sizeId) {
+        return evaluateSizePool(colorObj.sizes);
+      }
+
+      const sizeObj = colorObj.sizes.find(
+        (s) => s.size === sizeVal || (sizeId && s._id?.toString() === sizeId.toString())
+      );
 
       if (!sizeObj) {
         return {
@@ -129,14 +184,18 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
   }
 
   // 2. Top-level Bangles Sizes (Wedding Bangles, Antique Bangles, Valaikaappu Bangles)
-  if (product.sizes && product.sizes.length > 0) {
+  if (hasTopSizes) {
     const sizeVal = typeof size === 'object' ? size?.size : size;
     const sizeId = typeof size === 'object' ? size?._id : null;
-    const sizeObj = sizeVal
-      ? product.sizes.find(
-          (s) => s.size === sizeVal || (sizeId && s._id?.toString() === sizeId.toString())
-        )
-      : product.sizes[0];
+
+    // If no size is selected yet, available as long as ANY size has stock
+    if (!sizeVal && !sizeId) {
+      return evaluateSizePool(product.sizes);
+    }
+
+    const sizeObj = product.sizes.find(
+      (s) => s.size === sizeVal || (sizeId && s._id?.toString() === sizeId.toString())
+    );
 
     if (!sizeObj) {
       return {

@@ -51,6 +51,11 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ forRole: 1, read: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, read: 1, createdAt: -1 });
+// Auto-purge already-read notifications after 60 days while keeping unread alerts indefinitely
+notificationSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 60 * 24 * 60 * 60, partialFilterExpression: { read: true } }
+);
 
 module.exports = mongoose.model('Notification', notificationSchema);
 

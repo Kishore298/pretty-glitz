@@ -12,22 +12,122 @@ import ScrollToTop from './components/ScrollToTop';
 import PageTracker from './components/PageTracker';
 import ProductDetailSkeleton from './components/ProductDetailSkeleton';
 
+const CHUNK_RELOAD_KEY = 'pg_chunk_reload_at';
+
+/**
+ * Wraps React.lazy with automatic one-time recovery when a stale deployment or
+ * HMR chunk hash fails to load.
+ */
+const lazyWithRetry = (importer) =>
+  lazy(async () => {
+    try {
+      const mod = await importer();
+      try {
+        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {}
+      return mod;
+    } catch (err) {
+      const isChunkError =
+        err?.name === 'ChunkLoadError' ||
+        /Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module/i.test(err?.message || '');
+
+      if (isChunkError && typeof window !== 'undefined') {
+        try {
+          const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+          if (!lastReload || Date.now() - lastReload > 15000) {
+            sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+            window.location.reload();
+            return new Promise(() => {});
+          }
+        } catch {}
+      }
+      throw err;
+    }
+  });
+
+class RouteErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error) {
+    console.error('[RouteErrorBoundary]', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          style={{
+            minHeight: '65vh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px 16px',
+            textAlign: 'center',
+            gap: 12,
+          }}
+        >
+          <h2
+            style={{
+              margin: 0,
+              fontFamily: '"Cormorant Garamond", Georgia, serif',
+              fontSize: '1.65rem',
+              color: 'var(--text)',
+            }}
+          >
+            New update available
+          </h2>
+          <p style={{ margin: 0, maxWidth: 380, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            A fresh version of this page was loaded. Please refresh to continue seamlessly.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              marginTop: 4,
+              padding: '10px 22px',
+              borderRadius: 999,
+              border: 'none',
+              background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
+              color: '#FFFFFF',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 6px 20px rgba(196, 56, 108, 0.28)',
+            }}
+          >
+            Refresh Page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // Lazy loaded pages for performance optimization
-const Home        = lazy(() => import('./pages/Home'));
-const Categories  = lazy(() => import('./pages/Categories'));
-const CategoryPage= lazy(() => import('./pages/CategoryPage'));
-const ProductDetail = lazy(() => import('./pages/ProductDetail'));
-const Search      = lazy(() => import('./pages/Search'));
-const Cart        = lazy(() => import('./pages/Cart'));
-const Checkout    = lazy(() => import('./pages/Checkout'));
-const Offers      = lazy(() => import('./pages/Offers'));
-const AllProducts = lazy(() => import('./pages/AllProducts'));
-const Wishlist    = lazy(() => import('./pages/Wishlist'));
-const Login       = lazy(() => import('./pages/Login'));
-const Register    = lazy(() => import('./pages/Register'));
-const Account     = lazy(() => import('./pages/Account'));
-const OrderDetail = lazy(() => import('./pages/OrderDetail'));
-const Policies    = lazy(() => import('./pages/Policies'));
+const Home        = lazyWithRetry(() => import('./pages/Home'));
+const Categories  = lazyWithRetry(() => import('./pages/Categories'));
+const CategoryPage= lazyWithRetry(() => import('./pages/CategoryPage'));
+const ProductDetail = lazyWithRetry(() => import('./pages/ProductDetail'));
+const Search      = lazyWithRetry(() => import('./pages/Search'));
+const Cart        = lazyWithRetry(() => import('./pages/Cart'));
+const Checkout    = lazyWithRetry(() => import('./pages/Checkout'));
+const Offers      = lazyWithRetry(() => import('./pages/Offers'));
+const AllProducts = lazyWithRetry(() => import('./pages/AllProducts'));
+const Wishlist    = lazyWithRetry(() => import('./pages/Wishlist'));
+const Login       = lazyWithRetry(() => import('./pages/Login'));
+const Register    = lazyWithRetry(() => import('./pages/Register'));
+const Account     = lazyWithRetry(() => import('./pages/Account'));
+const OrderDetail = lazyWithRetry(() => import('./pages/OrderDetail'));
+const Policies    = lazyWithRetry(() => import('./pages/Policies'));
 
 // Route-aware fallback loader (matches ProductDetail geometry to eliminate CLS)
 const PageLoader = () => {
@@ -91,7 +191,8 @@ function App() {
                 <div className="flex flex-col min-h-screen" style={{ position: 'relative', zIndex: 1 }}>
                   <Navbar />
                   <main className="flex-grow" style={{ minHeight: '100vh' }}>
-                    <Suspense fallback={<PageLoader />}>
+                    <RouteErrorBoundary>
+                      <Suspense fallback={<PageLoader />}>
                       <Routes>
                         {/* ── Existing routes (UNCHANGED) ── */}
                         <Route path="/"                          element={<Home />} />
@@ -123,7 +224,8 @@ function App() {
                         <Route path="/terms-and-conditions"        element={<Policies />} />
                         <Route path="/terms"                       element={<Policies />} />
                       </Routes>
-                    </Suspense>
+                      </Suspense>
+                    </RouteErrorBoundary>
                   </main>
                   <Footer />
                   <BottomNav />

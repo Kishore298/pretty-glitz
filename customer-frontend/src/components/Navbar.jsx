@@ -9,6 +9,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useNotifications } from '../context/NotificationContext';
 import api from '../utils/api';
 import { getProductUrl } from '../utils/urlHelper';
+import { formatProductName } from '../utils/formatHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 // Fallback non-bangle categories in desired display order
@@ -715,7 +716,7 @@ const Navbar = () => {
                                   {product.images && product.images[0] ? (
                                     <img
                                       src={product.images[0].url}
-                                      alt={product.name}
+                                      alt={formatProductName(product.name)}
                                       onError={(e) => {
                                         e.currentTarget.onerror = null;
                                         e.currentTarget.src = logoImg;
@@ -730,7 +731,7 @@ const Navbar = () => {
                                 </div>
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {product.name}
+                                    {formatProductName(product.name)}
                                   </div>
                                   <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                                     ₹{product.price}

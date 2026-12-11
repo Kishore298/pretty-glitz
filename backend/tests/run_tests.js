@@ -16,6 +16,11 @@ const {
   extractCloudinaryAssetKey,
 } = require('../scripts/migrate-cloudinary-to-local');
 
+const {
+  calculateShippingForState,
+  lookupPincodeAndShipping,
+} = require('../services/shippingService');
+
 const runTests = async () => {
   console.log('Running PrettyGlitz backend media storage & migration tests...');
 
@@ -55,7 +60,7 @@ const runTests = async () => {
     assert.strictEqual(productRes.variants.w800, '/uploads/media/test-bangle-800w.webp');
 
     const filesToCheck = [
-      { file: 'test-bangle.webp', expectedWidth: 1200 },
+      { file: 'test-bangle.webp', expectedWidth: 1600 },
       { file: 'test-bangle-800w.webp', expectedWidth: 800 },
       { file: 'test-bangle-400w.webp', expectedWidth: 400 },
       { file: 'test-bangle-200w.webp', expectedWidth: 200 },
@@ -69,7 +74,7 @@ const runTests = async () => {
       assert.strictEqual(meta.width, check.expectedWidth);
     }
 
-    // Verify banner preset allows >1200px width up to 1920px without upscaling
+    // Verify banner preset preserves up to 2400px width without upscaling
     const wideJpg = await sharp({
       create: {
         width: 2200,
@@ -87,7 +92,7 @@ const runTests = async () => {
       mediaDir: tmpDir,
     });
     const bannerMeta = await sharp(await fsp.readFile(path.join(tmpDir, 'hero-banner.webp'))).metadata();
-    assert.strictEqual(bannerMeta.width, 1920);
+    assert.strictEqual(bannerMeta.width, 2200);
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
@@ -117,7 +122,74 @@ const runTests = async () => {
     safeBaseName: 'my-bangle',
   });
 
-  console.log('All media storage & migration tests passed!');
+  // 5. Pincode shipping tier classification tests
+  assert.strictEqual(calculateShippingForState('Tamil Nadu').shippingCharge, 90);
+  assert.strictEqual(calculateShippingForState('Puducherry').shippingCharge, 90);
+  assert.strictEqual(calculateShippingForState('Pondicherry').shippingCharge, 90);
+  assert.strictEqual(calculateShippingForState('Kerala').shippingCharge, 150);
+  assert.strictEqual(calculateShippingForState('Karnataka').shippingCharge, 150);
+  assert.strictEqual(calculateShippingForState('Andhra Pradesh').shippingCharge, 150);
+  assert.strictEqual(calculateShippingForState('Telangana').shippingCharge, 150);
+  assert.strictEqual(calculateShippingForState('Delhi').shippingCharge, 250);
+  assert.strictEqual(calculateShippingForState('Maharashtra').shippingCharge, 250);
+  assert.strictEqual(calculateShippingForState('Uttar Pradesh').shippingCharge, 250);
+
+  // Invalid PIN format rejected cleanly
+  const badPin = await lookupPincodeAndShipping('000000', { bypassCache: true });
+  assert.strictEqual(badPin.valid, false);
+
+  // Mocked India Post API responses & fallback verification
+  const tnRes = await lookupPincodeAndShipping('600001', {
+    bypassCache: true,
+    fetcher: async () => [{ Status: 'Success', PostOffice: [{ Name: 'Chennai GPO', District: 'Chennai', State: 'Tamil Nadu' }] }],
+  });
+  assert.strictEqual(tnRes.valid, true);
+  assert.strictEqual(tnRes.shippingCharge, 90);
+  assert.strictEqual(tnRes.state, 'Tamil Nadu');
+
+  const kaRes = await lookupPincodeAndShipping('560001', {
+    bypassCache: true,
+    fetcher: async () => [{ Status: 'Success', PostOffice: [{ Name: 'Bengaluru GPO', District: 'Bengaluru', State: 'Karnataka' }] }],
+  });
+  assert.strictEqual(kaRes.valid, true);
+  assert.strictEqual(kaRes.shippingCharge, 150);
+
+  const northRes = await lookupPincodeAndShipping('110001', {
+    bypassCache: true,
+    fetcher: async () => [{ Status: 'Success', PostOffice: [{ Name: 'New Delhi GPO', District: 'New Delhi', State: 'Delhi' }] }],
+  });
+  assert.strictEqual(northRes.valid, true);
+  assert.strictEqual(northRes.shippingCharge, 250);
+
+  const notFoundRes = await lookupPincodeAndShipping('999999', {
+    bypassCache: true,
+    fetcher: async () => [{ Status: 'Error', Message: 'No records found' }],
+  });
+  assert.strictEqual(notFoundRes.valid, false);
+
+  const fallbackRes = await lookupPincodeAndShipping('682001', {
+    bypassCache: true,
+    fetcher: async () => { throw new Error('Simulated timeout'); },
+  });
+  assert.strictEqual(fallbackRes.valid, true);
+  assert.strictEqual(fallbackRes.shippingCharge, 150);
+  assert.strictEqual(fallbackRes.source, 'prefix_fallback');
+
+  // 6. Verify TTL indexes configured cleanly on telemetry & log schemas
+  const ttlModels = [
+    { model: require('../models/PageVisit'), field: 'lastVisitedAt' },
+    { model: require('../models/AnalyticsEvent'), field: 'createdAt' },
+    { model: require('../models/Notification'), field: 'createdAt' },
+    { model: require('../models/InventoryLog'), field: 'createdAt' },
+    { model: require('../models/PaymentTransaction'), field: 'createdAt' },
+  ];
+  for (const { model, field } of ttlModels) {
+    const indexes = model.schema.indexes();
+    const hasTtl = indexes.some(([spec, opts]) => spec[field] === 1 && typeof opts?.expireAfterSeconds === 'number');
+    assert.strictEqual(hasTtl, true, `Missing TTL index on ${model.modelName}.${field}`);
+  }
+
+  console.log('All backend tests (media storage, migration, pincode shipping, and DB TTL schemas) passed!');
 };
 
 runTests().catch((err) => {

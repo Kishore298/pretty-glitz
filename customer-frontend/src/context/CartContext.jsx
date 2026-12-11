@@ -3,6 +3,7 @@ import api from '../utils/api';
 import { LS_CART_KEY } from '../config/constants';
 import { trackProductEvent, syncGuestState } from '../utils/analytics';
 import { resolveStock, isColorCompletelyOutOfStock } from '../utils/stockValidator';
+import { formatProductName } from '../utils/formatHelper';
 import CartToastContainer from '../components/CartToast';
 
 export { resolveStock, isColorCompletelyOutOfStock };
@@ -24,7 +25,10 @@ export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState(() => {
     try {
       const saved = localStorage.getItem(LS_CART_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((i) => i && i.product && typeof i.product === 'object' && i.product._id)
+        : [];
     } catch { return []; }
   });
 
@@ -138,7 +142,7 @@ export const CartProvider = ({ children }) => {
     });
 
     // Luxury toast notification
-    const prodName = typeof product === 'object' ? (product?.name || 'Product') : 'Product';
+    const prodName = typeof product === 'object' ? (formatProductName(product?.name) || 'Product') : 'Product';
     const variantDesc = [colorName, sizeValue ? `Size: ${sizeValue}` : null].filter(Boolean).join(', ');
     const displayMsg = variantDesc ? `${prodName} (${variantDesc})` : prodName;
     const toastImg = colorVariantImage || (typeof product === 'object' ? (product?.images?.[0]?.url || product?.image) : null);
@@ -194,7 +198,7 @@ export const CartProvider = ({ children }) => {
     const itemToRemove = cartItemsRef.current.find(i => i.variantKey === variantKey);
     const shouldSuppressToast = Boolean(options?.silent || suppressRemovalToastsRef.current);
     if (itemToRemove && !shouldSuppressToast) {
-      const prodName = itemToRemove?.product?.name || 'Product';
+      const prodName = formatProductName(itemToRemove?.product?.name) || 'Product';
       const variantDesc = [itemToRemove?.colorName, itemToRemove?.size ? `Size: ${itemToRemove.size}` : null].filter(Boolean).join(', ');
       const displayMsg = variantDesc ? `${prodName} (${variantDesc})` : prodName;
       const toastImg = itemToRemove?.colorVariantImage || (itemToRemove?.product?.images?.[0]?.url || itemToRemove?.product?.image);
@@ -241,20 +245,20 @@ export const CartProvider = ({ children }) => {
       if (!stockInfo.isAvailable) {
         showToast({
           title: 'Item Out of Stock',
-          message: `${currentItem.product?.name || 'Item'} is currently out of stock and was removed.`,
+          message: `${formatProductName(currentItem.product?.name) || 'Item'} is currently out of stock and was removed.`,
           type: 'warning',
         });
       } else if (stockInfo.isStockTracked && quantity > stockInfo.availableStock) {
         showToast({
           title: 'Stock Limit Reached',
-          message: `Only ${stockInfo.availableStock} in stock for ${currentItem.product?.name || 'this item'}.`,
+          message: `Only ${stockInfo.availableStock} in stock for ${formatProductName(currentItem.product?.name) || 'this item'}.`,
           type: 'warning',
           image: toastImg,
         });
       } else {
         showToast({
           title: 'Bag Updated',
-          message: `${currentItem.product?.name || 'Item'} quantity updated to ${quantity}.`,
+          message: `${formatProductName(currentItem.product?.name) || 'Item'} quantity updated to ${quantity}.`,
           type: 'info',
           image: toastImg,
         });
@@ -531,20 +535,22 @@ export const useCart = () => useContext(CartContext);
  * Normalises variantKey so all cart operations remain consistent.
  */
 function _mapServerItems(serverItems) {
-  return (serverItems || []).map(item => {
-    const cVar = item.product?.colorVariants?.find(cv => cv._id?.toString() === item.colorVariantId?.toString());
-    const colorVariantImage = cVar?.images?.[0]?.url || item.colorVariantImage || null;
-    return {
-      product:        item.product,
-      variantKey:     item.variantKey,
-      colorVariantId: item.colorVariantId || null,
-      colorName:      item.colorName || null,
-      colorVariantImage,
-      sizeVariantId:  item.sizeVariantId || null,
-      size:           item.size,
-      pieceCount:     item.pieceCount,
-      quantity:       item.quantity,
-      price:          item.price,
-    };
-  });
+  return (serverItems || [])
+    .filter(item => item && item.product && typeof item.product === 'object' && item.product._id)
+    .map(item => {
+      const cVar = item.product?.colorVariants?.find(cv => cv._id?.toString() === item.colorVariantId?.toString());
+      const colorVariantImage = cVar?.images?.[0]?.url || item.colorVariantImage || null;
+      return {
+        product:        item.product,
+        variantKey:     item.variantKey,
+        colorVariantId: item.colorVariantId || null,
+        colorName:      item.colorName || null,
+        colorVariantImage,
+        sizeVariantId:  item.sizeVariantId || null,
+        size:           item.size,
+        pieceCount:     item.pieceCount,
+        quantity:       item.quantity,
+        price:          item.price,
+      };
+    });
 }

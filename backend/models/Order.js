@@ -80,12 +80,23 @@ const orderSchema = new mongoose.Schema(
       mobile: { type: String, required: true, trim: true },
       address: { type: String, required: true, trim: true },
       city: { type: String, required: true, trim: true },
+      state: { type: String, default: '', trim: true },
       pincode: { type: String, required: true, trim: true },
       notes: { type: String, default: '', trim: true },
     },
     items: {
       type: [orderItemSchema],
       validate: [(val) => val && val.length > 0, 'Order must contain at least one item.'],
+    },
+    itemsSubtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    shippingCharge: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     totalAmount: {
       type: Number,

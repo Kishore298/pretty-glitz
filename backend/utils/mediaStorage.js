@@ -117,8 +117,8 @@ const processImageBufferToMediaDir = async (
 
   const targetDir = mediaDir || (await ensureMediaDir());
   const safeBase = sanitizeBaseName(baseName);
-  const masterMaxWidth = preset === 'banner' ? 1920 : 1200;
-  const masterQuality = preset === 'banner' ? 80 : 75;
+  const masterMaxWidth = preset === 'banner' ? 2400 : 1600;
+  const masterQuality = 95;
 
   const masterPath = path.join(targetDir, `${safeBase}.webp`);
   if (skipIfExists && fs.existsSync(masterPath)) {
@@ -169,20 +169,29 @@ const processImageBufferToMediaDir = async (
 
   // Auto-orient according to EXIF, strip private metadata by default in Sharp
   const basePipeline = sharpLib(buffer, { failOn: 'error' }).rotate();
+  const lanczosKernel = sharpLib.kernel?.lanczos3;
 
   const writeTasks = [
     basePipeline
       .clone()
-      .resize({ width: masterMaxWidth, withoutEnlargement: true })
-      .webp({ quality: masterQuality, effort: 5, smartSubsample: true })
+      .resize({
+        width: masterMaxWidth,
+        withoutEnlargement: true,
+        kernel: lanczosKernel,
+      })
+      .webp({ quality: masterQuality, effort: 4, smartSubsample: false })
       .toFile(masterPath),
     ...RESPONSIVE_WIDTHS.map((width) => {
       const variantPath = path.join(targetDir, `${safeBase}-${width}w.webp`);
-      const quality = width <= 200 ? 70 : 72;
+      const quality = width <= 200 ? 90 : 92;
       return basePipeline
         .clone()
-        .resize({ width, withoutEnlargement: true })
-        .webp({ quality, effort: 5, smartSubsample: true })
+        .resize({
+          width,
+          withoutEnlargement: true,
+          kernel: lanczosKernel,
+        })
+        .webp({ quality, effort: 4, smartSubsample: false })
         .toFile(variantPath);
     }),
   ];

@@ -80,7 +80,7 @@ export const CartToastContainer = ({ toasts = [], onDismiss }) => {
                   }}
                 >
                   <img
-                    src={optimizeImageUrl(toast.image, 120)}
+                    src={optimizeImageUrl(toast.image, 400)}
                     alt=""
                     style={{
                       width: '100%',

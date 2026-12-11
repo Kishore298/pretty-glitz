@@ -22,6 +22,8 @@ import { useTheme } from '../context/ThemeContext';
 import api from '../utils/api';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
+import { goBackInApp } from '../utils/navigationHelper';
+import { formatProductName } from '../utils/formatHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const STATUS_LABELS = {
@@ -221,386 +223,467 @@ const OrderDetail = () => {
   const sStyle = STATUS_STYLES[order.status] || STATUS_STYLES.CONFIRMED;
   const statusLabel = STATUS_LABELS[order.status] || order.status.replace('_', ' ');
   const currentStepIdx = TIMELINE_STEPS.findIndex((s) => s.key === order.status);
+  const effectiveShipping = Number(order.shippingCharge || 0);
+  const itemsSubtotal =
+    Number(order.itemsSubtotal) > 0
+      ? Number(order.itemsSubtotal)
+      : Math.max(0, Number(order.totalAmount || 0) - effectiveShipping);
+  const progressRatio =
+    TIMELINE_STEPS.length > 1 && currentStepIdx >= 0
+      ? currentStepIdx === 0
+        ? 16
+        : Math.min(100, Math.round((currentStepIdx / (TIMELINE_STEPS.length - 1)) * 100))
+      : 0;
+  const cardSurface = isDark ? 'var(--bg-card)' : '#FFFFFF';
+  const subtleShadow = isDark ? 'none' : '0 4px 20px rgba(0, 0, 0, 0.03)';
 
   return (
-    <div style={{ minHeight: '90vh', paddingTop: 'calc(var(--nav-height, 76px) + 18px)', paddingBottom: 100 }}>
-      <div className="section-padding" style={{ maxWidth: 960, margin: '0 auto' }}>
-        {/* Back Nav */}
-        <button
-          type="button"
-          onClick={() => navigate('/account')}
+    <div style={{ paddingTop: 'calc(var(--nav-height, 76px) + 12px)', paddingBottom: 20 }}>
+      <div className="section-padding" style={{ maxWidth: 860, margin: '0 auto' }}>
+
+        {/* Top Minimal Navigation Bar */}
+        <div
           style={{
-            display: 'inline-flex',
+            display: 'flex',
             alignItems: 'center',
-            gap: 8,
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border)',
-            borderRadius: 999,
-            padding: '7px 14px',
-            color: 'var(--text)',
-            fontSize: '0.82rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            marginBottom: 16,
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 12,
+            paddingBottom: 10,
+            borderBottom: '1px solid var(--border)',
           }}
         >
-          <ArrowLeft size={15} />
-          <span>Back to My Orders</span>
-        </button>
-
-        {/* Main Order Header Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border)',
-            borderRadius: 20,
-            padding: '22px 24px',
-            marginBottom: 18,
-            boxShadow: '0 8px 28px var(--shadow)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => goBackInApp(navigate, '/account')}
+              aria-label="Back to My Orders"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.035)',
+                border: '1px solid var(--border)',
+                color: 'var(--text)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                transition: 'all 0.18s ease',
+              }}
+            >
+              <ArrowLeft size={16} />
+            </button>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h1
-                  style={{
-                    margin: 0,
-                    fontFamily: '"Cormorant Garamond", Georgia, serif',
-                    fontSize: 'clamp(1.35rem, 3vw, 1.85rem)',
-                    fontWeight: 700,
-                    color: 'var(--text)',
-                  }}
-                >
-                  Order #{order.orderId}
-                </h1>
-                {order.paymentStatus === 'PAID' && (
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: 999,
-                      background: 'rgba(16, 185, 129, 0.12)',
-                      color: '#10B981',
-                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Paid
-                  </span>
-                )}
-                <span
-                  style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    padding: '4px 11px',
-                    borderRadius: 999,
-                    background: sStyle.bg,
-                    color: sStyle.text,
-                    border: `1px solid ${sStyle.border}`,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  {statusLabel}
-                </span>
-              </div>
-              <p style={{ margin: '6px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                Placed on {formatDateTime(order.createdAt)}
-              </p>
-            </div>
-
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Order Total</div>
-              <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.45rem', fontWeight: 800, color: 'var(--text)' }}>
-                ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
+              <h1
+                style={{
+                  margin: 0,
+                  fontFamily: '"Cormorant Garamond", Georgia, serif',
+                  fontSize: 'clamp(1.2rem, 3vw, 1.5rem)',
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  lineHeight: 1.15,
+                }}
+              >
+                Order Details
+              </h1>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 1 }}>
+                #{order.orderId} &bull; {formatDateTime(order.createdAt)}
               </div>
             </div>
           </div>
 
-          {/* Order Fulfillment Progress Timeline */}
-          {order.status !== 'CANCELLED' ? (
-            <div
-              style={{
-                marginTop: 22,
-                paddingTop: 18,
-                borderTop: '1px solid var(--border)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: 8,
-              }}
-            >
-              {TIMELINE_STEPS.map((step, idx) => {
-                const isCompleted = currentStepIdx >= idx || Boolean(order[step.dateField]);
-                return (
-                  <div key={step.key} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 6 }}>
-                    <div
-                      style={{
-                        width: 30,
-                        height: 30,
-                        borderRadius: '50%',
-                        background: isCompleted ? 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))' : 'var(--bg-secondary)',
-                        border: isCompleted ? 'none' : '1px solid var(--border-strong)',
-                        color: isCompleted ? '#FFFFFF' : 'var(--text-muted)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {isCompleted ? <CheckCircle2 size={15} /> : <Clock size={14} />}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', fontWeight: isCompleted ? 700 : 500, color: isCompleted ? 'var(--text)' : 'var(--text-muted)' }}>
-                      {step.label}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div style={{ marginTop: 16, padding: '10px 14px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', color: '#EF4444', fontSize: '0.82rem', fontWeight: 600 }}>
-              This order was cancelled{order.cancelledAt ? ` on ${formatDateTime(order.cancelledAt)}` : ''}.
-            </div>
-          )}
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: '0.74rem',
+              fontWeight: 700,
+              padding: '5px 12px',
+              borderRadius: 999,
+              background: sStyle.bg,
+              color: sStyle.text,
+              border: `1px solid ${sStyle.border}`,
+              letterSpacing: '0.02em',
+            }}
+          >
+            <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: sStyle.text }} />
+            {statusLabel}
+          </span>
+        </div>
 
-          {/* Tracking Banner */}
-          {order.trackingId && (
-            <div
-              style={{
-                marginTop: 18,
-                padding: '14px 16px',
-                borderRadius: 14,
-                background: isDark ? 'rgba(139, 92, 246, 0.1)' : 'rgba(139, 92, 246, 0.06)',
-                border: '1px solid rgba(139, 92, 246, 0.25)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(139, 92, 246, 0.16)', color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Truck size={18} />
+        {/* Unified Single Editorial Receipt Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            background: cardSurface,
+            border: '1px solid var(--border)',
+            borderRadius: 18,
+            overflow: 'hidden',
+            boxShadow: subtleShadow,
+          }}
+        >
+          {/* Section 1: Reference, Total & Fulfillment Stepper */}
+          <div style={{ padding: '18px 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+                  Order Reference
                 </div>
-                <div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase' }}>
-                    {order.courierPartner || 'ST Courier'} Tracking ID
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.94rem', color: 'var(--text)' }}>
-                      {order.trackingId}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyTracking}
-                      style={{
-                        background: copiedTracking ? 'rgba(16, 185, 129, 0.15)' : 'var(--bg-card)',
-                        border: `1px solid ${copiedTracking ? '#10B981' : 'var(--border)'}`,
-                        color: copiedTracking ? '#10B981' : 'var(--text)',
-                        borderRadius: 6,
-                        padding: '2px 8px',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      {copiedTracking ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedTracking ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text)', marginTop: 2 }}>
+                  #{order.orderId}
                 </div>
               </div>
-              {order.trackingUrl && (
+
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+                  Total {order.paymentStatus === 'PAID' ? 'Paid' : 'Amount'}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 2 }}>
+                  {order.paymentStatus === 'PAID' && (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#10B981', background: 'rgba(16, 185, 129, 0.1)', padding: '2px 8px', borderRadius: 999 }}>
+                      ✓ Paid
+                    </span>
+                  )}
+                  <span style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text)' }}>
+                    ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {order.status !== 'CANCELLED' ? (
+              <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border)', position: 'relative' }}>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 30,
+                    left: '12%',
+                    right: '12%',
+                    height: 2,
+                    background: 'var(--border)',
+                    borderRadius: 999,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${progressRatio}%`,
+                      height: '100%',
+                      background: 'var(--accent-gradient, linear-gradient(90deg, #C4386C, #8A2BE2))',
+                      transition: 'width 0.35s ease',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, position: 'relative', zIndex: 1 }}>
+                  {TIMELINE_STEPS.map((step, idx) => {
+                    const isCompleted = currentStepIdx >= idx || Boolean(order[step.dateField]);
+                    return (
+                      <div key={step.key} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 5 }}>
+                        <div
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: '50%',
+                            background: isCompleted
+                              ? 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))'
+                              : cardSurface,
+                            border: isCompleted ? 'none' : '1.5px solid var(--border-strong)',
+                            color: isCompleted ? '#FFFFFF' : 'var(--text-muted)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: isCompleted ? '0 3px 10px rgba(196, 56, 108, 0.28)' : 'none',
+                          }}
+                        >
+                          {isCompleted ? <CheckCircle2 size={14} /> : <Clock size={13} />}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', fontWeight: isCompleted ? 700 : 500, color: isCompleted ? 'var(--text)' : 'var(--text-muted)' }}>
+                          {step.label}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', color: '#EF4444', fontSize: '0.82rem', fontWeight: 600 }}>
+                This order was cancelled{order.cancelledAt ? ` on ${formatDateTime(order.cancelledAt)}` : ''}.
+              </div>
+            )}
+
+            {order.trackingId && (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: isDark ? 'rgba(139, 92, 246, 0.1)' : 'rgba(139, 92, 246, 0.06)',
+                  border: '1px solid rgba(139, 92, 246, 0.24)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(139, 92, 246, 0.16)', color: '#8B5CF6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Truck size={15} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      {order.courierPartner || 'ST Courier'} Tracking ID
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 1 }}>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)' }}>
+                        {order.trackingId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyTracking}
+                        style={{
+                          background: copiedTracking ? 'rgba(16, 185, 129, 0.15)' : cardSurface,
+                          border: `1px solid ${copiedTracking ? '#10B981' : 'var(--border)'}`,
+                          color: copiedTracking ? '#10B981' : 'var(--text)',
+                          borderRadius: 6,
+                          padding: '2px 8px',
+                          fontSize: '0.68rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        {copiedTracking ? <Check size={11} /> : <Copy size={11} />}
+                        {copiedTracking ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
                 <a
-                  href={order.trackingUrl}
+                  href={order.trackingUrl || `https://stcourier.com/track?tracking_no=${encodeURIComponent(order.trackingId)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 6,
-                    padding: '8px 16px',
-                    borderRadius: 10,
-                    background: '#8B5CF6',
+                    gap: 5,
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    background: '#7C3AED',
                     color: '#FFFFFF',
                     textDecoration: 'none',
-                    fontSize: '0.8rem',
+                    fontSize: '0.75rem',
                     fontWeight: 700,
                   }}
                 >
                   <span>Track Parcel</span>
-                  <ExternalLink size={13} />
+                  <ExternalLink size={12} />
                 </a>
-              )}
-            </div>
-          )}
-        </motion.div>
-
-        {/* Items Ordered */}
-        <div
-          style={{
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border)',
-            borderRadius: 20,
-            padding: '20px 24px',
-            marginBottom: 18,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-            <Package size={17} style={{ color: 'var(--accent, #C4386C)' }} />
-            <h2 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.25rem', fontWeight: 700, color: 'var(--text)' }}>
-              Ordered Items ({order.items?.length || 0})
-            </h2>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {(order.items || []).map((item, idx) => {
-              const productLink = item.product ? getProductUrl({ _id: item.product, name: item.name }) : null;
-              return (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                    padding: '12px',
-                    borderRadius: 14,
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: 56,
-                        height: 56,
-                        borderRadius: 10,
-                        overflow: 'hidden',
-                        background: 'var(--bg-card)',
-                        border: '1px solid var(--border)',
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {item.image ? (
-                        <img
-                          src={optimizeImageUrl(item.image, 140)}
-                          alt={item.name}
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = logoImg;
-                            e.currentTarget.style.objectFit = 'contain';
-                            e.currentTarget.style.padding = '6px';
-                          }}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <ShoppingBag size={20} style={{ color: 'var(--text-muted)' }} />
-                      )}
-                    </div>
-
-                    <div style={{ minWidth: 0 }}>
-                      {productLink ? (
-                        <Link
-                          to={productLink}
-                          style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)', textDecoration: 'none' }}
-                        >
-                          {item.name}
-                        </Link>
-                      ) : (
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>{item.name}</div>
-                      )}
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {item.colorName && <span>Colour: {item.colorName}</span>}
-                        {item.size && <span>• Size: {item.size}</span>}
-                        {item.pieceCount && <span>• {item.pieceCount} pcs</span>}
-                        <span>• Qty: {item.quantity}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
-                      ₹{(item.price * item.quantity).toLocaleString('en-IN')}
-                    </div>
-                    {item.quantity > 1 && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>₹{item.price} each</div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Shipping Address & Payment Details Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
-          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 20, padding: '20px 24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <MapPin size={17} style={{ color: 'var(--accent, #C4386C)' }} />
-              <h3 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.18rem', fontWeight: 700, color: 'var(--text)' }}>
-                Delivery Address
-              </h3>
-            </div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text)' }}>{order.customer?.name}</div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-              <Phone size={13} />
-              +91 {order.customer?.mobile}
-            </div>
-            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.55 }}>
-              {order.customer?.address}
-              {(order.customer?.city || order.customer?.pincode) && (
-                <div>
-                  {[order.customer?.city, order.customer?.pincode].filter(Boolean).join(' – ')}
-                </div>
-              )}
-            </div>
-            {order.customer?.notes && (
-              <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '8px 10px', borderRadius: 8 }}>
-                <strong>Note:</strong> {order.customer.notes}
               </div>
             )}
           </div>
 
-          <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 20, padding: '20px 24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <CreditCard size={17} style={{ color: 'var(--accent, #C4386C)' }} />
-              <h3 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.18rem', fontWeight: 700, color: 'var(--text)' }}>
-                Payment Summary
-              </h3>
+          {/* Section 2: Ordered Items */}
+          <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Package size={15} style={{ color: 'var(--accent, #C4386C)' }} />
+                <h2 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.12rem', fontWeight: 700, color: 'var(--text)' }}>
+                  Items Ordered
+                </h2>
+              </div>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  background: isDark ? 'rgba(255, 255, 255, 0.06)' : '#FAF4EC',
+                  border: '1px solid var(--border)',
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                }}
+              >
+                {order.items?.length || 0} item{(order.items?.length || 0) !== 1 ? 's' : ''}
+              </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.84rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Subtotal</span>
-                <span>₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}</span>
+
+            <div>
+              {(order.items || []).map((item, idx) => {
+                const productLink = item.product ? getProductUrl({ _id: item.product, name: item.name }) : null;
+                const isLast = idx === (order.items?.length || 0) - 1;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '10px 0',
+                      borderBottom: isLast ? 'none' : '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 9,
+                          overflow: 'hidden',
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border)',
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {item.image ? (
+                          <img
+                            src={optimizeImageUrl(item.image, 400)}
+                            alt={formatProductName(item.name)}
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = logoImg;
+                              e.currentTarget.style.objectFit = 'contain';
+                              e.currentTarget.style.padding = '5px';
+                            }}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <ShoppingBag size={16} style={{ color: 'var(--text-muted)' }} />
+                        )}
+                      </div>
+
+                      <div style={{ minWidth: 0 }}>
+                        {productLink ? (
+                          <Link
+                            to={productLink}
+                            style={{
+                              fontWeight: 600,
+                              fontSize: '0.86rem',
+                              color: 'var(--text)',
+                              textDecoration: 'none',
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {formatProductName(item.name)}
+                          </Link>
+                        ) : (
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text)' }}>{formatProductName(item.name)}</div>
+                        )}
+                        <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {[
+                            item.colorName ? `Colour: ${item.colorName}` : null,
+                            item.size ? `Size: ${item.size}` : null,
+                            item.pieceCount ? `${item.pieceCount} pcs` : null,
+                            `Qty: ${item.quantity}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
+                        ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                      </div>
+                      {item.quantity > 1 && (
+                        <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>₹{item.price} each</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section 3: Compact Footer Grid — Delivery Address & Payment Breakdown */}
+          <div
+            style={{
+              padding: '16px 20px',
+              borderTop: '1px solid var(--border)',
+              background: cardSurface,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: 18,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+                <MapPin size={15} style={{ color: 'var(--accent, #C4386C)' }} />
+                <h3 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.08rem', fontWeight: 700, color: 'var(--text)' }}>
+                  Delivery Address
+                </h3>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Shipping</span>
-                <span style={{ color: '#10B981', fontWeight: 700 }}>FREE</span>
+              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>{order.customer?.name}</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Phone size={12} />
+                +91 {order.customer?.mobile}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.98rem', color: 'var(--text)', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                <span>Total Amount</span>
-                <span>₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}</span>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                {order.customer?.address}
+                {(order.customer?.city || order.customer?.state || order.customer?.pincode) && (
+                  <div>
+                    {[order.customer?.city, order.customer?.state, order.customer?.pincode].filter(Boolean).join(', ')}
+                  </div>
+                )}
               </div>
-              {order.paymentGatewayPaymentId && (
-                <div style={{ marginTop: 6, fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                  Payment ID: <span style={{ fontFamily: 'monospace', color: 'var(--text)' }}>{order.paymentGatewayPaymentId}</span>
+              {order.customer?.notes && (
+                <div style={{ marginTop: 8, fontSize: '0.74rem', color: 'var(--text-secondary)', background: isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAF6F2', border: '1px solid var(--border)', padding: '7px 11px', borderRadius: 10 }}>
+                  <strong>Note:</strong> {order.customer.notes}
                 </div>
               )}
-              <div style={{ marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                <Sparkles size={12} /> Handcrafted &amp; safely packaged by PrettyGlitz
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+                <CreditCard size={15} style={{ color: 'var(--accent, #C4386C)' }} />
+                <h3 style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.08rem', fontWeight: 700, color: 'var(--text)' }}>
+                  Payment Summary
+                </h3>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: '0.81rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>Items Subtotal</span>
+                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>₹{itemsSubtotal.toLocaleString('en-IN')}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>Shipping</span>
+                  {effectiveShipping > 0 ? (
+                    <span style={{ color: 'var(--text)', fontWeight: 600 }}>₹{effectiveShipping.toLocaleString('en-IN')}</span>
+                  ) : (
+                    <span style={{ color: '#10B981', fontWeight: 700 }}>FREE</span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.94rem', color: 'var(--text)', paddingTop: 7, borderTop: '1px solid var(--border)' }}>
+                  <span>Total Amount</span>
+                  <span style={{ fontFamily: 'Outfit, sans-serif' }}>₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}</span>
+                </div>
+                {order.paymentGatewayPaymentId && (
+                  <div style={{ marginTop: 2, fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                    Payment ID: <span style={{ fontFamily: 'monospace', color: 'var(--text)' }}>{order.paymentGatewayPaymentId}</span>
+                  </div>
+                )}
+                <div style={{ marginTop: 2, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  <Sparkles size={12} /> Handcrafted &amp; safely packaged by PrettyGlitz
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );

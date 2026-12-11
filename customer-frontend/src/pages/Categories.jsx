@@ -148,15 +148,15 @@ const Categories = () => {
                       <img
                         src={
                           category.bannerImage
-                            ? optimizeImageUrl(category.bannerImage, 400)
+                            ? optimizeImageUrl(category.bannerImage, 800)
                             : logoImg
                         }
                         srcSet={
                           category.bannerImage
-                            ? getResponsiveImageSrcSet(category.bannerImage, [200, 400, 800])
+                            ? getResponsiveImageSrcSet(category.bannerImage, [400, 800, 1600])
                             : undefined
                         }
-                        sizes="(max-width: 767px) 48vw, 320px"
+                        sizes="(max-width: 767px) 48vw, 360px"
                         alt={category.name}
                         loading="lazy"
                         decoding="async"

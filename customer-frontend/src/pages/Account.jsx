@@ -28,6 +28,10 @@ import { useNotifications } from '../context/NotificationContext';
 import { useTheme } from '../context/ThemeContext';
 import { getWhatsAppUrl, IS_WHATSAPP_CONFIGURED } from '../config/constants';
 import api from '../utils/api';
+import { optimizeImageUrl } from '../utils/cloudinary';
+import { goBackInApp } from '../utils/navigationHelper';
+import { formatProductName } from '../utils/formatHelper';
+import logoImg from '../assets/pretty-glitz-logo.webp';
 import AddressModal from '../components/AddressModal';
 import AddressCard from '../components/AddressCard';
 
@@ -206,7 +210,7 @@ const Account = () => {
       >
         <button
           type="button"
-          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          onClick={() => goBackInApp(navigate, '/')}
           aria-label="Go back"
           title="Go back"
           className="account-back-btn"
@@ -552,19 +556,28 @@ const Account = () => {
                   </Link>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {orders.map((ord) => {
                     const isDispatched = ord.status === 'DISPATCHED';
                     const statusColors = {
-                      PENDING: { bg: 'rgba(245, 158, 11, 0.1)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.25)' },
-                      PENDING_WHATSAPP: { bg: 'rgba(245, 158, 11, 0.1)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.25)' },
-                      CONFIRMED: { bg: 'rgba(59, 130, 246, 0.1)', text: '#3B82F6', border: 'rgba(59, 130, 246, 0.25)' },
-                      PROCESSING: { bg: 'rgba(236, 72, 153, 0.1)', text: '#EC4899', border: 'rgba(236, 72, 153, 0.25)' },
-                      DISPATCHED: { bg: 'rgba(139, 92, 246, 0.12)', text: '#8B5CF6', border: 'rgba(139, 92, 246, 0.3)' },
-                      DELIVERED: { bg: 'rgba(16, 185, 129, 0.1)', text: '#10B981', border: 'rgba(16, 185, 129, 0.25)' },
-                      CANCELLED: { bg: 'rgba(239, 68, 68, 0.1)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.25)' },
+                      PENDING: { bg: 'rgba(245, 158, 11, 0.1)', text: '#D97706', border: 'rgba(245, 158, 11, 0.24)' },
+                      PENDING_WHATSAPP: { bg: 'rgba(245, 158, 11, 0.1)', text: '#D97706', border: 'rgba(245, 158, 11, 0.24)' },
+                      CONFIRMED: { bg: 'rgba(59, 130, 246, 0.1)', text: '#2563EB', border: 'rgba(59, 130, 246, 0.24)' },
+                      PROCESSING: { bg: 'rgba(236, 72, 153, 0.1)', text: '#DB2777', border: 'rgba(236, 72, 153, 0.24)' },
+                      DISPATCHED: { bg: 'rgba(139, 92, 246, 0.12)', text: '#7C3AED', border: 'rgba(139, 92, 246, 0.28)' },
+                      DELIVERED: { bg: 'rgba(16, 185, 129, 0.1)', text: '#059669', border: 'rgba(16, 185, 129, 0.24)' },
+                      CANCELLED: { bg: 'rgba(239, 68, 68, 0.1)', text: '#DC2626', border: 'rgba(239, 68, 68, 0.24)' },
                     };
                     const sColor = statusColors[ord.status] || statusColors.PENDING;
+                    const itemsList = Array.isArray(ord.items) ? ord.items : [];
+                    const previewItems = itemsList.slice(0, 3);
+                    const extraItemsCount = Math.max(0, itemsList.length - 3);
+                    const firstItem = itemsList[0];
+                    const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
+                    const statusText =
+                      ord.status === 'PENDING_WHATSAPP'
+                        ? 'Awaiting Confirmation'
+                        : ord.status.charAt(0) + ord.status.slice(1).toLowerCase().replace('_', ' ');
 
                     return (
                       <div
@@ -579,37 +592,48 @@ const Account = () => {
                           }
                         }}
                         style={{
-                          background: isDark ? 'rgba(255, 255, 255, 0.025)' : '#FAF8F5',
+                          background: isDark ? 'rgba(255, 255, 255, 0.028)' : '#FFFFFF',
                           border: '1px solid var(--border)',
-                          borderRadius: 14,
-                          padding: '16px 18px',
+                          borderRadius: 16,
+                          padding: '15px 16px',
                           cursor: 'pointer',
-                          transition: 'border-color 0.18s ease, transform 0.18s ease',
+                          transition: 'border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease',
+                          boxShadow: isDark ? 'none' : '0 2px 12px rgba(0, 0, 0, 0.025)',
                         }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.borderColor = 'var(--accent, #C4386C)';
+                          e.currentTarget.style.boxShadow = isDark
+                            ? '0 6px 20px rgba(0, 0, 0, 0.25)'
+                            : '0 8px 24px rgba(196, 56, 108, 0.09)';
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.borderColor = 'var(--border)';
+                          e.currentTarget.style.boxShadow = isDark ? 'none' : '0 2px 12px rgba(0, 0, 0, 0.025)';
                         }}
                       >
+                        {/* Top Row: Order # + Date + Single Minimal Status Pill */}
                         <div
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            flexWrap: 'wrap',
                             gap: 10,
                             marginBottom: 12,
-                            borderBottom: '1px solid var(--border)',
-                            paddingBottom: 10,
                           }}
                         >
-                          <div>
-                            <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
-                              Order #{ord.orderId}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: '0.88rem',
+                                fontWeight: 700,
+                                color: 'var(--text)',
+                                letterSpacing: '0.01em',
+                              }}
+                            >
+                              #{ord.orderId}
                             </span>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginLeft: 8 }}>
+                            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>&bull;</span>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                               {new Date(ord.createdAt).toLocaleDateString('en-IN', {
                                 day: 'numeric',
                                 month: 'short',
@@ -618,86 +642,198 @@ const Account = () => {
                             </span>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            {ord.paymentStatus === 'PAID' && (
-                              <span
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              padding: '3px 10px',
+                              borderRadius: 999,
+                              background: sColor.bg,
+                              color: sColor.text,
+                              border: `1px solid ${sColor.border}`,
+                              letterSpacing: '0.02em',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: sColor.text,
+                              }}
+                            />
+                            {statusText}
+                          </span>
+                        </div>
+
+                        {/* Middle Row: Compact Visual Thumbnail Stack + Item Summary + Price */}
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                            {/* Up to 3 thumbnails preview (never lists all items) */}
+                            <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                              {previewItems.map((it, idx) => (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    width: 44,
+                                    height: 44,
+                                    borderRadius: 10,
+                                    overflow: 'hidden',
+                                    background: 'var(--bg-secondary)',
+                                    border: `2px solid ${isDark ? '#1A1826' : '#FFFFFF'}`,
+                                    boxShadow: '0 1px 4px rgba(0, 0, 0, 0.08)',
+                                    marginLeft: idx === 0 ? 0 : -14,
+                                    zIndex: 3 - idx,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <img
+                                    src={it.image ? optimizeImageUrl(it.image, 200) : logoImg}
+                                    alt={formatProductName(it.name)}
+                                    loading="lazy"
+                                    onError={(e) => {
+                                      e.currentTarget.onerror = null;
+                                      e.currentTarget.src = logoImg;
+                                      e.currentTarget.style.objectFit = 'contain';
+                                      e.currentTarget.style.padding = '6px';
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      height: '100%',
+                                      objectFit: it.image ? 'cover' : 'contain',
+                                      padding: it.image ? 0 : '6px',
+                                    }}
+                                  />
+                                </div>
+                              ))}
+                              {extraItemsCount > 0 && (
+                                <span
+                                  style={{
+                                    marginLeft: -10,
+                                    zIndex: 4,
+                                    minWidth: 26,
+                                    height: 26,
+                                    padding: '0 6px',
+                                    borderRadius: 999,
+                                    background: isDark ? '#2A2738' : '#F3EAE5',
+                                    border: `2px solid ${isDark ? '#1A1826' : '#FFFFFF'}`,
+                                    color: 'var(--text)',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  +{extraItemsCount}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Minimal Item Headline & Meta */}
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div
                                 style={{
-                                  fontSize: '0.68rem',
-                                  fontWeight: 700,
-                                  padding: '3px 8px',
-                                  borderRadius: 999,
-                                  background: 'rgba(16, 185, 129, 0.12)',
-                                  color: '#10B981',
-                                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                                  textTransform: 'uppercase',
+                                  fontSize: '0.86rem',
+                                  fontWeight: 600,
+                                  color: 'var(--text)',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  lineHeight: 1.3,
                                 }}
                               >
-                                Paid
-                              </span>
-                            )}
-                            <span
-                              style={{
-                                fontSize: '0.70rem',
-                                fontWeight: 700,
-                                padding: '3px 10px',
-                                borderRadius: 999,
-                                background: sColor.bg,
-                                color: sColor.text,
-                                border: `1px solid ${sColor.border}`,
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.04em',
-                              }}
-                            >
-                              {ord.status === 'PENDING_WHATSAPP' ? 'Awaiting Confirmation' : ord.status.replace('_', ' ')}
-                            </span>
-                            <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
-                              ₹{ord.totalAmount}
-                            </span>
-                            <ChevronRight size={15} style={{ color: 'var(--text-muted)' }} />
+                                {firstItem?.name ? formatProductName(firstItem.name) : 'Handcrafted Order'}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: '0.74rem',
+                                  color: 'var(--text-secondary)',
+                                  marginTop: 2,
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                {itemsList.length > 1
+                                  ? `+ ${itemsList.length - 1} more item${itemsList.length - 1 > 1 ? 's' : ''} • ${totalQty} pcs`
+                                  : [
+                                      firstItem?.colorName,
+                                      firstItem?.size ? `Size ${firstItem.size}` : null,
+                                      `Qty ${firstItem?.quantity || 1}`,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' • ')}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Right: Price + View Chevron */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                            <div style={{ textAlign: 'right' }}>
+                              <div
+                                style={{
+                                  fontSize: '0.98rem',
+                                  fontWeight: 700,
+                                  color: 'var(--text)',
+                                  fontFamily: 'Outfit, sans-serif',
+                                  lineHeight: 1.1,
+                                }}
+                              >
+                                ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
+                              </div>
+                              {ord.paymentStatus === 'PAID' && (
+                                <div style={{ fontSize: '0.66rem', fontWeight: 700, color: '#10B981', marginTop: 2 }}>
+                                  ✓ Paid
+                                </div>
+                              )}
+                            </div>
+                            <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
                           </div>
                         </div>
 
-                        {/* Order Items */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: isDispatched && ord.trackingId ? 14 : 2 }}>
-                          {ord.items?.map((it, idx) => (
-                            <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.84rem', gap: 10 }}>
-                              <span style={{ color: 'var(--text)', fontWeight: 500 }}>
-                                {it.name} {it.size ? `(${it.size})` : ''} {it.colorName ? `• ${it.colorName}` : ''}{' '}
-                                <span style={{ color: 'var(--text-muted)' }}>× {it.quantity}</span>
-                              </span>
-                              <span style={{ fontWeight: 600, color: 'var(--text)', flexShrink: 0 }}>
-                                ₹{it.price * it.quantity}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Tracking Card */}
+                        {/* Tracking Card (Compact when dispatched / tracked) */}
                         {ord.trackingId ? (
                           <div
                             style={{
                               marginTop: 12,
-                              padding: '12px 14px',
+                              padding: '10px 12px',
                               borderRadius: 12,
                               background: isDark ? 'rgba(139, 92, 246, 0.08)' : 'rgba(139, 92, 246, 0.05)',
-                              border: '1px solid rgba(139, 92, 246, 0.25)',
+                              border: '1px solid rgba(139, 92, 246, 0.22)',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               flexWrap: 'wrap',
-                              gap: 12,
+                              gap: 10,
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(139, 92, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
-                                <Truck size={18} />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                              <div style={{ width: 30, height: 30, borderRadius: 8, background: 'rgba(139, 92, 246, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
+                                <Truck size={15} />
                               </div>
                               <div>
-                                <div style={{ fontSize: '0.70rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
-                                  {ord.courierPartner || 'ST Courier'} Tracking ID
+                                <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
+                                  {ord.courierPartner || 'ST Courier'}
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                                  <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'monospace' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'monospace' }}>
                                     {ord.trackingId}
                                   </span>
                                   <button
@@ -708,12 +844,12 @@ const Account = () => {
                                     }}
                                     title="Copy Tracking ID"
                                     style={{
-                                      background: copiedId === ord.trackingId ? 'rgba(16, 185, 129, 0.15)' : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'),
+                                      background: copiedId === ord.trackingId ? 'rgba(16, 185, 129, 0.15)' : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'),
                                       border: `1px solid ${copiedId === ord.trackingId ? '#10B981' : 'var(--border)'}`,
                                       color: copiedId === ord.trackingId ? '#10B981' : 'var(--text)',
                                       padding: '2px 7px',
                                       borderRadius: 6,
-                                      fontSize: '0.70rem',
+                                      fontSize: '0.68rem',
                                       fontWeight: 600,
                                       cursor: 'pointer',
                                       display: 'inline-flex',
@@ -723,11 +859,11 @@ const Account = () => {
                                   >
                                     {copiedId === ord.trackingId ? (
                                       <>
-                                        <Check size={11} /> Copied
+                                        <Check size={10} /> Copied
                                       </>
                                     ) : (
                                       <>
-                                        <Copy size={11} /> Copy
+                                        <Copy size={10} /> Copy
                                       </>
                                     )}
                                   </button>
@@ -744,21 +880,21 @@ const Account = () => {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 5,
-                                padding: '7px 14px',
-                                borderRadius: 8,
-                                background: '#8B5CF6',
+                                padding: '6px 12px',
+                                borderRadius: 999,
+                                background: '#7C3AED',
                                 color: '#FFFFFF',
                                 textDecoration: 'none',
-                                fontSize: '0.78rem',
+                                fontSize: '0.75rem',
                                 fontWeight: 700,
                               }}
                             >
-                              <span>Track Parcel</span>
-                              <ExternalLink size={12} />
+                              <span>Track</span>
+                              <ExternalLink size={11} />
                             </a>
                           </div>
                         ) : isDispatched ? (
-                          <div style={{ marginTop: 10, fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                          <div style={{ marginTop: 10, fontSize: '0.76rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
                             Your parcel is dispatched. Tracking details will appear here shortly.
                           </div>
                         ) : null}

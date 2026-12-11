@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Percent, Pencil, Trash2, Plus, ArrowRight, Check } from 'lucide-react';
+import { Sparkles, Percent, Pencil, Trash2, Plus } from 'lucide-react';
 import { optimizeImageUrl } from '../utils/cloudinary';
 
 /**

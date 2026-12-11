@@ -61,8 +61,16 @@ export const AuthProvider = ({ children }) => {
     try {
       const { data } = await api.post('/customer/auth/verify-otp', { mobile, otp, name });
       if (data.token && data.user) {
+        if (data.requiresName) {
+          return {
+            success: true,
+            token: data.token,
+            user: data.user,
+            requiresName: true,
+          };
+        }
         _persistSession(data.token, data.user);
-        return { success: true, token: data.token, user: data.user };
+        return { success: true, token: data.token, user: data.user, requiresName: false };
       }
       return { success: false, message: 'Invalid response from server' };
     } catch (err) {
@@ -70,6 +78,28 @@ export const AuthProvider = ({ children }) => {
       return { success: false, message };
     }
   }, [_persistSession]);
+
+  /**
+   * Save customer name after OTP verification (or update name in profile)
+   */
+  const updateProfile = useCallback(async (name, overrideToken = null) => {
+    try {
+      const activeToken = overrideToken || token || localStorage.getItem(LS_CUSTOMER_TOKEN);
+      const { data } = await api.put(
+        '/customer/auth/profile',
+        { name },
+        overrideToken ? { headers: { Authorization: `Bearer ${overrideToken}` } } : undefined
+      );
+      if (data?.user && activeToken) {
+        _persistSession(activeToken, data.user);
+        return { success: true, user: data.user };
+      }
+      return { success: false, message: 'Could not update profile.' };
+    } catch (err) {
+      const message = err.response?.data?.message || 'Failed to save your name. Please try again.';
+      return { success: false, message };
+    }
+  }, [token, _persistSession]);
 
   /**
    * Logout
@@ -94,6 +124,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         sendOtp,
         verifyOtp,
+        updateProfile,
         login: verifyOtp, // Backward compatible alias
         logout,
         getToken,

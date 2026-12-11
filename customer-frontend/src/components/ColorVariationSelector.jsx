@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
-import { optimizeImageUrl } from '../utils/cloudinary';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import { useTheme } from '../context/ThemeContext';
 import { isColorCompletelyOutOfStock } from '../utils/stockValidator';
 
@@ -256,7 +256,7 @@ const ColorVariationSelector = ({
                 const thumbUrl = (typeof firstImg === 'string' ? firstImg : firstImg?.url) || fallbackImage;
                 return thumbUrl ? (
                   <img
-                    src={optimizeImageUrl(thumbUrl, 60)}
+                    src={optimizeImageUrl(thumbUrl, 200)}
                     alt=""
                     width={16}
                     height={16}
@@ -429,7 +429,9 @@ const ColorVariationSelector = ({
                 >
                   {thumbImg && (isExpanded || swatchesUnlocked || isSelected || idx < columnsPerRow + 2) ? (
                     <img
-                      src={optimizeImageUrl(thumbImg, 160)}
+                      src={optimizeImageUrl(thumbImg, 400)}
+                      srcSet={getResponsiveImageSrcSet(thumbImg, [200, 400])}
+                      sizes="88px"
                       alt={cVar.colorName}
                       width={80}
                       height={80}

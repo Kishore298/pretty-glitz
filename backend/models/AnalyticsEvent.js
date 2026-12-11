@@ -51,6 +51,8 @@ analyticsEventSchema.index({
   eventType: 1,
   createdAt: -1,
 });
+// Auto-expire raw telemetry after 45 days (lifetime counts remain safely in ProductAnalytics)
+analyticsEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 45 * 24 * 60 * 60 });
 
 module.exports = mongoose.model('AnalyticsEvent', analyticsEventSchema);
 

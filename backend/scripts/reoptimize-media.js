@@ -10,12 +10,20 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const dns = require('node:dns');
 const sharp = require('sharp');
+const mongoose = require('mongoose');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
+const Banner = require('../models/Banner');
 const { getMediaDir, processImageBufferToMediaDir } = require('../utils/mediaStorage');
 const { buildSourceFileIndex } = require('./migrate-cloudinary-to-local');
+
+const extractStem = (url = '') => {
+  const m = String(url).match(/\/uploads\/media\/([^/?#]+?)(?:-(?:200|400|800)w)?\.webp/i);
+  return m ? m[1].toLowerCase() : null;
+};
 
 const main = async () => {
   const sourceArg = process.argv.find((a) => a.startsWith('--source=')) || '';
@@ -25,6 +33,25 @@ const main = async () => {
   if (!fs.existsSync(mediaDir)) {
     console.error('Media dir does not exist:', mediaDir);
     process.exit(1);
+  }
+
+  const bannerStems = new Set();
+  if (process.env.MONGO_URI) {
+    try {
+      dns.setServers(['8.8.8.8', '8.8.4.4']);
+      await mongoose.connect(process.env.MONGO_URI);
+      const banners = await Banner.find({}).lean();
+      for (const b of banners) {
+        [b.mobileImage?.url, b.tabletImage?.url, b.desktopImage?.url].forEach((u) => {
+          const s = extractStem(u);
+          if (s) bannerStems.add(s);
+        });
+      }
+      await mongoose.disconnect();
+      console.log(`[Reoptimize] Identified ${bannerStems.size} banner assets from MongoDB.`);
+    } catch (e) {
+      console.warn('[Reoptimize] Could not query banners for preset detection:', e.message);
+    }
   }
 
   const sourceIndex = await buildSourceFileIndex(sourceDir);
@@ -49,16 +76,17 @@ const main = async () => {
       try {
         const st = await fsp.stat(path.join(mediaDir, f));
         prevGroupBytes += st.size;
-      } catch {}
+      } catch { }
     }
     beforeBytes += prevGroupBytes;
 
-    // Preserve banner preset (>1200px wide) automatically
-    let preset = 'product';
+    let preset = bannerStems.has(stem.toLowerCase()) ? 'banner' : 'product';
     try {
       const masterBuf = await fsp.readFile(masterPath);
-      const meta = await sharp(masterBuf).metadata();
-      if ((meta.width || 0) > 1200) preset = 'banner';
+      if (preset !== 'banner') {
+        const meta = await sharp(masterBuf).metadata();
+        if ((meta.width || 0) > 1200) preset = 'banner';
+      }
 
       const originalPath = sourceIndex.byStem.get(stem.toLowerCase());
       const srcBuf = originalPath ? await fsp.readFile(originalPath) : masterBuf;

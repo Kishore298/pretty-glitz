@@ -7,6 +7,7 @@ const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const { sanitizeNoSqlPayload, buildCorsOptions } = require('./middleware/securityMiddleware');
 const { getUploadsRoot, ensureMediaDir } = require('./utils/mediaStorage');
@@ -92,9 +93,28 @@ app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/subscribers',   require('./routes/subscriberRoutes'));
 app.use('/api/campaigns',     require('./routes/campaignRoutes'));
 
-// Basic Route
+// Basic Route & Database Healthcheck
 app.get('/api', (req, res) => {
   res.send('PrettyGlitz API is running...');
+});
+
+app.get('/api/health', async (req, res) => {
+  const readyState = mongoose.connection.readyState; // 0=disconnected,1=connected,2=connecting,3=disconnecting
+  const stateLabels = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  let pingOk = false;
+  if (readyState === 1 && mongoose.connection.db) {
+    try {
+      await mongoose.connection.db.admin().ping();
+      pingOk = true;
+    } catch {
+      pingOk = false;
+    }
+  }
+  return res.status(pingOk ? 200 : 503).json({
+    ok: pingOk,
+    dbState: stateLabels[readyState] || 'unknown',
+    uptimeSeconds: Math.round(process.uptime()),
+  });
 });
 
 const PORT = process.env.PORT || 5000;

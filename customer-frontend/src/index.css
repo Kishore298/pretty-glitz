@@ -600,23 +600,30 @@ section,
 
 /* ─── Breadcrumb Page Containers (Equal Spacing Above & Below) ─── */
 .category-page,
-.cart-page,
 .categories-page,
-.checkout-page,
 .offers-page {
   min-height: 100vh;
   padding-top: calc(var(--nav-height, 76px) + 3.5px) !important;
   box-sizing: border-box;
 }
 
+.cart-page,
+.checkout-page {
+  padding-top: calc(var(--nav-height, 76px) + 14px) !important;
+  box-sizing: border-box;
+}
+
 @media (max-width: 768px) {
 
   .category-page,
-  .cart-page,
   .categories-page,
-  .checkout-page,
   .offers-page {
     padding-top: calc(var(--nav-height, 68px) + 3px) !important;
+  }
+
+  .cart-page,
+  .checkout-page {
+    padding-top: calc(var(--nav-height, 68px) + 8px) !important;
   }
 }
 
@@ -1212,7 +1219,7 @@ section,
 
 .product-detail-title {
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(calc(1.35rem + 1px), calc(3vw + 1px), calc(1.85rem + 1px));
+  font-size: clamp(1.52rem, 3.2vw, 2.05rem);
   font-weight: 800;
   color: var(--accent, #C4386C);
   margin: 0;
@@ -1237,7 +1244,7 @@ section,
   text-decoration: none !important;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-weight: 800;
-  font-size: clamp(calc(1.35rem + 1px), calc(3vw + 1px), calc(1.85rem + 1px));
+  font-size: clamp(1.52rem, 3.2vw, 2.05rem);
   line-height: 1.15;
   background: linear-gradient(110deg,
       var(--accent, #C4386C) 0%,
@@ -1259,7 +1266,7 @@ section,
 @media (max-width: 768px) {
   .complete-look-title-link,
   .complete-your-look-title {
-    font-size: calc(1.25rem + 1px);
+    font-size: 1.42rem;
     line-height: 1.15;
   }
 }
@@ -1636,7 +1643,7 @@ section,
   }
 
   .product-detail-title {
-    font-size: calc(1.25rem + 1px) !important;
+    font-size: 1.44rem !important;
     font-weight: 800;
     margin: 0;
     line-height: 1.15 !important;

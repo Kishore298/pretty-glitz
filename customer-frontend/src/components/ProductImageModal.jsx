@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight, ExternalLink, ArrowLeft, Check } from 'lu
 import { Link } from 'react-router-dom';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
+import { formatProductName } from '../utils/formatHelper';
 import { useTheme } from '../context/ThemeContext';
 import SwipeGalleryStage from './SwipeGalleryStage';
 
@@ -54,7 +55,7 @@ const ProductImageModal = ({
       });
     } else if (product?.image && !seenUrls.has(product.image)) {
       seenUrls.add(product.image);
-      list.push({ url: product.image, label: product.name });
+      list.push({ url: product.image, label: formatProductName(product.name) });
     }
 
     if (Array.isArray(product?.colorVariants)) {
@@ -222,7 +223,7 @@ const ProductImageModal = ({
             <div className="product-image-modal-header">
               <div style={{ minWidth: 0, flex: '1 1 auto', paddingRight: 10 }}>
                 <h3 className="product-image-modal-title">
-                  {product.name}
+                  {formatProductName(product.name)}
                 </h3>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--accent, #C4386C)' }}>
@@ -265,8 +266,8 @@ const ProductImageModal = ({
               activeIndex={activeIndex}
               onIndexChange={updateActiveIndex}
               onStageClick={handleStageClick}
-              alt={`${product.name} enlarged preview`}
-              imageWidth={isPortraitMode ? 1000 : 1200}
+              alt={`${formatProductName(product.name)} enlarged preview`}
+              imageWidth={1600}
               priority
               borderRadius={14}
               style={{
@@ -420,7 +421,7 @@ const ProductImageModal = ({
                           }}
                         >
                           <img
-                            src={optimizeImageUrl(imgUrl, 160)}
+                            src={optimizeImageUrl(imgUrl, 400)}
                             alt={thumbLabel}
                             loading="lazy"
                             decoding="async"
@@ -520,7 +521,7 @@ const ProductImageModal = ({
 
               .product-image-modal-title {
                 font-family: "Cormorant Garamond", Georgia, serif;
-                font-size: clamp(1.1rem, 2.6vw, 1.35rem);
+                font-size: clamp(1.24rem, 3vw, 1.54rem);
                 font-weight: 700;
                 margin: 0;
                 color: var(--text);

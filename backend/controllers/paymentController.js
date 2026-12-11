@@ -5,6 +5,7 @@ const PaymentTransaction = require('../models/PaymentTransaction');
 const Order = require('../models/Order');
 const razorpayService = require('../services/razorpayService');
 const { resolveAuthoritativeCart, finalizePaidOrder } = require('../services/orderFulfillmentService');
+const { lookupPincodeAndShipping } = require('../services/shippingService');
 
 const extractUserId = (req) => {
   if (req.user && req.user.userId) return req.user.userId;
@@ -38,6 +39,23 @@ const getPaymentConfig = (req, res) => {
 };
 
 /**
+ * GET /api/payments/shipping-rate/:pincode
+ * Validates 6-digit Indian PIN code via India Post API and returns state & shipping fee.
+ */
+const getShippingRate = async (req, res) => {
+  try {
+    const info = await lookupPincodeAndShipping(req.params.pincode);
+    if (!info.valid) {
+      return res.status(400).json({ valid: false, message: info.message });
+    }
+    return res.status(200).json(info);
+  } catch (err) {
+    console.error('[Payment] getShippingRate error:', err.message);
+    return res.status(500).json({ valid: false, message: 'Unable to verify PIN code right now.' });
+  }
+};
+
+/**
  * POST /api/payments/create-order
  * Validates shipping fields, verifies stock & computes authoritative price from MongoDB,
  * creates a PaymentTransaction + Razorpay Gateway Order BEFORE collecting payment.
@@ -57,6 +75,12 @@ const createPaymentOrder = async (req, res) => {
 
     if (!customer.pincode || !/^\d{6}$/.test(String(customer.pincode).trim())) {
       return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
+    }
+
+    // Validate pincode via India Post API & determine authoritative shipping fee
+    const shippingInfo = await lookupPincodeAndShipping(customer.pincode);
+    if (!shippingInfo.valid) {
+      return res.status(400).json({ message: shippingInfo.message || 'Please enter a valid serviceable 6-digit PIN code.' });
     }
 
     const razorpayReady = razorpayService.isRazorpayConfigured();
@@ -81,18 +105,23 @@ const createPaymentOrder = async (req, res) => {
       }
     }
 
-    // Authoritative server-side stock & price calculation (never trusts client amounts)
-    const authoritative = await resolveAuthoritativeCart(items);
+    // Authoritative server-side stock, price & pincode shipping calculation
+    const authoritative = await resolveAuthoritativeCart(items, {
+      shippingRupees: shippingInfo.shippingCharge,
+    });
     const userId = extractUserId(req);
+    if (!userId) {
+      return res.status(401).json({ message: 'Please log in to continue with checkout and payment.' });
+    }
     const receiptId = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 
     const customerSnapshot = {
       name: customer.name.trim(),
       mobile: cleanMobile,
       address: customer.address.trim(),
-      city: (customer.city || '').trim(),
-      state: (customer.state || '').trim(),
-      pincode: String(customer.pincode).trim(),
+      city: (customer.city || '').trim() || shippingInfo.city || '',
+      state: shippingInfo.state || (customer.state || '').trim(),
+      pincode: shippingInfo.pincode,
       notes: (customer.notes || '').trim(),
     };
 
@@ -125,6 +154,8 @@ const createPaymentOrder = async (req, res) => {
       userId: userId || null,
       customer: customerSnapshot,
       items: authoritative.items,
+      itemsSubtotal: authoritative.subtotalRupees,
+      shippingCharge: authoritative.shippingRupees,
       amountRupees: authoritative.totalAmountRupees,
       amountPaise: authoritative.amountPaise,
       currency: 'INR',
@@ -139,6 +170,9 @@ const createPaymentOrder = async (req, res) => {
       razorpayOrderId: gatewayOrderId,
       keyId: razorpayReady ? razorpayService.getKeyId() : null,
       amount: authoritative.amountPaise,
+      itemsSubtotal: authoritative.subtotalRupees,
+      shippingCharge: authoritative.shippingRupees,
+      shippingState: customerSnapshot.state,
       amountRupees: authoritative.totalAmountRupees,
       currency: 'INR',
       prefill: {
@@ -177,6 +211,11 @@ const verifyPaymentAndCreateOrder = async (req, res) => {
 
     if (!txDoc) {
       return res.status(404).json({ message: 'Payment session not found.' });
+    }
+
+    const reqUserId = extractUserId(req);
+    if (txDoc.userId && (!reqUserId || String(txDoc.userId) !== String(reqUserId))) {
+      return res.status(403).json({ message: 'Not authorized to verify this payment session.' });
     }
 
     // Already paid? Return existing order idempotently
@@ -313,8 +352,14 @@ const markPaymentFailed = async (req, res) => {
       return res.status(400).json({ message: 'paymentSessionId is required.' });
     }
 
+    const reqUserId = extractUserId(req);
+    const filter = { _id: paymentSessionId, status: 'CREATED' };
+    if (reqUserId) {
+      filter.userId = reqUserId;
+    }
+
     await PaymentTransaction.findOneAndUpdate(
-      { _id: paymentSessionId, status: 'CREATED' },
+      filter,
       { $set: { status: 'FAILED', failureReason: String(reason || 'Payment cancelled or failed').slice(0, 300) } }
     );
 
@@ -338,6 +383,11 @@ const getPaymentSessionStatus = async (req, res) => {
     const txDoc = await PaymentTransaction.findById(paymentSessionId).lean();
     if (!txDoc) {
       return res.status(404).json({ message: 'Payment session not found.' });
+    }
+
+    const reqUserId = extractUserId(req);
+    if (txDoc.userId && (!reqUserId || String(txDoc.userId) !== String(reqUserId))) {
+      return res.status(403).json({ message: 'Not authorized to access this payment session.' });
     }
 
     return res.status(200).json({
@@ -414,7 +464,14 @@ const handleRazorpayWebhook = async (req, res) => {
               status: 'FAILED',
               razorpayPaymentId: paymentEntity?.id || null,
               failureReason: paymentEntity?.error_description || 'Payment failed at gateway',
-              gatewayPayload: paymentEntity,
+              gatewayPayload: paymentEntity
+                ? {
+                    id: paymentEntity.id || null,
+                    method: paymentEntity.method || null,
+                    status: paymentEntity.status || null,
+                    errorCode: paymentEntity.error_code || null,
+                  }
+                : null,
             },
           }
         );
@@ -431,6 +488,7 @@ const handleRazorpayWebhook = async (req, res) => {
 
 module.exports = {
   getPaymentConfig,
+  getShippingRate,
   createPaymentOrder,
   verifyPaymentAndCreateOrder,
   markPaymentFailed,

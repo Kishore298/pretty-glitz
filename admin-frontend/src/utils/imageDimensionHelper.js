@@ -40,52 +40,8 @@ export const fastPrepareImageForUpload = async (file) => {
         label: isPortrait ? '4:5 Portrait' : isSquare ? '1:1 Square' : 'Custom Ratio',
       };
 
-      // If file is already compact (< 2MB) and reasonable resolution, upload original immediately
-      if (file.size <= 2 * 1024 * 1024 && width <= 1800 && height <= 1800) {
-        return resolve({ file, dim });
-      }
-
-      // Fast client-side canvas downscale for massive multi-megabyte camera photos (> 2MB or > 1800px)
-      // Takes ~30-50ms and reduces payload by ~90%, making network upload 15x faster!
-      try {
-        const maxDim = 1500;
-        let targetW = width;
-        let targetH = height;
-        if (targetW > maxDim || targetH > maxDim) {
-          if (targetW > targetH) {
-            targetH = Math.round((targetH * maxDim) / targetW);
-            targetW = maxDim;
-          } else {
-            targetW = Math.round((targetW * maxDim) / targetH);
-            targetH = maxDim;
-          }
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-
-        canvas.toBlob(
-          (blob) => {
-            if (blob && blob.size < file.size) {
-              const optimizedFile = new File(
-                [blob],
-                file.name.replace(/\.[^/.]+$/, '.jpg'),
-                { type: 'image/jpeg', lastModified: Date.now() }
-              );
-              resolve({ file: optimizedFile, dim });
-            } else {
-              resolve({ file, dim });
-            }
-          },
-          'image/jpeg',
-          0.90
-        );
-      } catch (err) {
-        resolve({ file, dim });
-      }
+      // Preserve exact original file quality & PNG transparency (no client-side canvas downscale/JPEG loss)
+      return resolve({ file, dim });
     };
 
     img.onerror = () => {

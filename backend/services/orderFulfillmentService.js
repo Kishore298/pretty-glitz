@@ -49,7 +49,7 @@ const generateOrderId = async () => {
  * resolves authoritative unit prices (ignoring any client-supplied prices),
  * and verifies live stock availability prior to opening payment checkout.
  */
-const resolveAuthoritativeCart = async (rawItems = []) => {
+const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = {}) => {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new Error('Order must contain at least one item.');
   }
@@ -67,7 +67,10 @@ const resolveAuthoritativeCart = async (rawItems = []) => {
     if (!prodDoc || prodDoc.isActive === false) {
       throw new Error(`"${rawItem.name || 'Item'}" is no longer available.`);
     }
-    if (prodDoc.inStock === false) {
+    const hasVariantsOrSizes =
+      (Array.isArray(prodDoc.colorVariants) && prodDoc.colorVariants.length > 0) ||
+      (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0);
+    if (!hasVariantsOrSizes && prodDoc.inStock === false) {
       throw new Error(`"${prodDoc.name}" is currently out of stock.`);
     }
 
@@ -174,14 +177,14 @@ const resolveAuthoritativeCart = async (rawItems = []) => {
   }
 
   const subtotalRupees = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
-  const shippingRupees = 0; // Free All-India shipping per store policy
-  const totalAmountRupees = subtotalRupees + shippingRupees;
+  const safeShippingRupees = Math.max(0, Number(shippingRupees) || 0);
+  const totalAmountRupees = subtotalRupees + safeShippingRupees;
   const amountPaise = Math.round(totalAmountRupees * 100);
 
   return {
     items: resolvedItems,
     subtotalRupees,
-    shippingRupees,
+    shippingRupees: safeShippingRupees,
     totalAmountRupees,
     amountPaise,
   };
@@ -206,16 +209,24 @@ const checkAndUpdateOutOfStock = async (productId) => {
               s.inStock = false;
               modified = true;
             }
-            if (s.inStock && s.stockCount > 0) anySizeInStock = true;
+            if (s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0)) {
+              anySizeInStock = true;
+            }
           });
-          if (!anySizeInStock && cVar.inStock) {
+          if (anySizeInStock && !cVar.inStock) {
+            cVar.inStock = true;
+            modified = true;
+          } else if (!anySizeInStock && cVar.inStock) {
             cVar.inStock = false;
             modified = true;
           }
         }
         if (cVar.inStock) anyVariantInStock = true;
       });
-      if (!anyVariantInStock && product.inStock) {
+      if (anyVariantInStock && !product.inStock) {
+        product.inStock = true;
+        modified = true;
+      } else if (!anyVariantInStock && product.inStock) {
         product.inStock = false;
         modified = true;
       }
@@ -226,9 +237,14 @@ const checkAndUpdateOutOfStock = async (productId) => {
           s.inStock = false;
           modified = true;
         }
-        if (s.inStock && s.stockCount > 0) anySizeInStock = true;
+        if (s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0)) {
+          anySizeInStock = true;
+        }
       });
-      if (!anySizeInStock && product.inStock) {
+      if (anySizeInStock && !product.inStock) {
+        product.inStock = true;
+        modified = true;
+      } else if (!anySizeInStock && product.inStock) {
         product.inStock = false;
         modified = true;
       }
@@ -301,7 +317,24 @@ const finalizePaidOrder = async ({
     return { success: true, alreadyProcessed: true, order: existingOrder, payment: existingTx };
   }
 
-  // Acquire exclusive atomic lock
+const summarizeGatewayPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    id: payload.id || null,
+    method: payload.method || null,
+    status: payload.status || null,
+    amount: payload.amount || null,
+    currency: payload.currency || null,
+    bank: payload.bank || null,
+    wallet: payload.wallet || null,
+    vpa: payload.vpa || null,
+    cardLast4: payload.card?.last4 || payload.cardLast4 || null,
+    errorCode: payload.error_code || payload.errorCode || null,
+    createdAt: payload.created_at || payload.createdAt || null,
+  };
+};
+
+// Acquire exclusive atomic lock
   let lockedTx = await PaymentTransaction.findOneAndUpdate(
     { _id: existingTx._id, status: { $in: ['CREATED', 'FAILED'] } },
     {
@@ -310,7 +343,7 @@ const finalizePaidOrder = async ({
         razorpayPaymentId: razorpayPaymentId || existingTx.razorpayPaymentId,
         razorpaySignature: razorpaySignature || existingTx.razorpaySignature,
         verifiedVia,
-        ...(gatewayPayload ? { gatewayPayload } : {}),
+        ...(gatewayPayload ? { gatewayPayload: summarizeGatewayPayload(gatewayPayload) } : {}),
       },
     },
     { new: true }
@@ -534,10 +567,13 @@ const finalizePaidOrder = async ({
         mobile: lockedTx.customer.mobile,
         address: lockedTx.customer.address,
         city: lockedTx.customer.city || '',
+        state: lockedTx.customer.state || '',
         pincode: lockedTx.customer.pincode || '',
         notes: lockedTx.customer.notes || '',
       },
       items: lockedTx.items,
+      itemsSubtotal: lockedTx.itemsSubtotal || lockedTx.amountRupees,
+      shippingCharge: lockedTx.shippingCharge || 0,
       totalAmount: lockedTx.amountRupees,
       paymentStatus: 'PAID',
       paymentMethod: lockedTx.gateway === 'RAZORPAY_TEST' ? 'RAZORPAY_TEST' : 'RAZORPAY',

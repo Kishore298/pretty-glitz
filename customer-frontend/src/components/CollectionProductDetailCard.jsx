@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Share2,
   Ruler,
+  ListChecks,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CartContext, resolveStock, isColorCompletelyOutOfStock } from '../context/CartContext';
@@ -19,10 +20,12 @@ import { useWishlist } from '../context/WishlistContext';
 import { useTheme } from '../context/ThemeContext';
 import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
 import { getProductUrl } from '../utils/urlHelper';
+import { formatProductName } from '../utils/formatHelper';
 import ProductDescriptionDisplay from './ProductDescriptionDisplay';
 import BangleSizeChartModal from './BangleSizeChartModal';
 import ProductImageModal from './ProductImageModal';
 import SwipeGalleryStage from './SwipeGalleryStage';
+import ShippingReturnsAccordion from './ShippingReturnsAccordion';
 import ColorVariationSelector from './ColorVariationSelector';
 
 const CollectionProductDetailCard = ({ product, isLast = false }) => {
@@ -36,7 +39,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   const [activeImg, setActiveImg] = useState(0);
   const [isEnlargedModalOpen, setIsEnlargedModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [shippingOpen, setShippingOpen] = useState(false);
+  const [shippingOpen, setShippingOpen] = useState(true);
   const [copyToast, setCopyToast] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
@@ -173,7 +176,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
 
   // Live stock evaluation for current variant (Scenario A & B)
   const stockInfo = resolveStock(product, selectedSize, selectedColor);
-  const isOutOfStock = !product.inStock || !stockInfo.isAvailable;
+  const isOutOfStock = !stockInfo.isAvailable;
   const isMaxReached = stockInfo.isStockTracked && cartVariantQty >= stockInfo.availableStock;
 
   const handleSelectColor = (cVar) => {
@@ -236,8 +239,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: product.name,
-          text: `Check out ${product.name} on PrettyGlitz!`,
+          title: formatProductName(product.name),
+          text: `Check out ${formatProductName(product.name)} on PrettyGlitz!`,
           url: shareUrl,
         });
       } catch {
@@ -310,8 +313,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             images={images}
             activeIndex={activeImg}
             onIndexChange={navigateToImageIndex}
-            alt={product.name}
-            imageWidth={800}
+            alt={formatProductName(product.name)}
+            imageWidth={1600}
             hasCornerButton
             showDotsBackground={false}
           >
@@ -433,7 +436,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   to={getProductUrl(product)}
                   className="complete-look-title-link"
                 >
-                  <span>{product.name}</span>
+                  <span>{formatProductName(product.name)}</span>
                 </Link>
               </h3>
 
@@ -511,7 +514,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   })()})
                 </span>
               )}
-              {!product.inStock && (
+              {isOutOfStock && (
                 <span className="product-detail-stock-badge">
                   Out of Stock
                 </span>
@@ -564,7 +567,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {activeSizes.map((s, idx) => {
-                    const isOutOfStock = s.inStock === false;
+                    const isOutOfStock = s.inStock === false || (typeof s.stockCount === 'number' && s.stockCount <= 0);
                     const isSelected = selectedSize === s.size;
                     const { sizeNumber, cmRange } = getBangleSizeParts(s.size);
                     return (
@@ -724,14 +727,14 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             )}
 
             {/* Collapsible Sections for Details and Shipping (Uniform styling & arrows) */}
-            <div className="product-accordions-group" style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="product-accordions-group" style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Accordion 1: Product Details & Specifications */}
               <div
                 style={{
                   border: '1px solid var(--border)',
                   borderRadius: 14,
                   overflow: 'hidden',
-                  background: 'var(--bg-secondary)',
+                  background: isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAF5F0',
                 }}
               >
                 <button
@@ -740,8 +743,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   onClick={() => setDetailsOpen(!detailsOpen)}
                   style={{
                     width: '100%',
-                    padding: '16px 18px',
-                    background: 'none',
+                    padding: '14px 18px',
+                    background: isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAF5F0',
                     border: 'none',
                     cursor: 'pointer',
                     display: 'flex',
@@ -752,7 +755,12 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                     fontSize: '0.96rem',
                   }}
                 >
-                  <span>Product Details & Specifications</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <ListChecks size={17} style={{ color: 'var(--accent, #C4386C)' }} />
+                    <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.12rem', fontWeight: 700, letterSpacing: '0.01em' }}>
+                      Product Details &amp; Specifications
+                    </span>
+                  </span>
                   <motion.div
                     animate={{ rotate: detailsOpen ? 180 : 0 }}
                     transition={{ duration: 0.2 }}
@@ -772,13 +780,11 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                       transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
                       style={{ overflow: 'hidden' }}
                     >
-                      <div style={{ padding: '0 18px 18px', borderTop: '1px solid var(--border)' }}>
-                        <div style={{ paddingTop: 14 }}>
-                          <ProductDescriptionDisplay description={product.description} />
-                        </div>
+                      <div style={{ padding: '14px 16px 16px', borderTop: '1px solid var(--border)' }}>
+                        <ProductDescriptionDisplay description={product.description} />
                         {product.category?.toLowerCase() === 'gift box combo' && product.giftBoxDetails && (
-                          <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                            <h4 style={{ fontSize: '0.88rem', fontWeight: 700, margin: '0 0 6px', color: 'var(--text)' }}>
+                          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                            <h4 style={{ fontFamily: '"Outfit", sans-serif', fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 8px', color: 'var(--accent, #C4386C)' }}>
                               Included Items
                             </h4>
                             <ProductDescriptionDisplay description={product.giftBoxDetails} />
@@ -791,60 +797,10 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
               </div>
 
               {/* Accordion 2: Shipping & Returns */}
-              <div
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: 14,
-                  overflow: 'hidden',
-                  background: 'var(--bg-secondary)',
-                }}
-              >
-                <button
-                  type="button"
-                  className="product-accordion-btn"
-                  onClick={() => setShippingOpen(!shippingOpen)}
-                  style={{
-                    width: '100%',
-                    padding: '16px 18px',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    color: 'var(--text)',
-                    fontWeight: 700,
-                    fontSize: '0.96rem',
-                  }}
-                >
-                  <span>🚚 Shipping & Returns</span>
-                  <motion.div
-                    animate={{ rotate: shippingOpen ? 180 : 0 }}
-                    transition={{ duration: 0.2 }}
-                    style={{ display: 'flex', alignItems: 'center', color: 'var(--text)' }}
-                  >
-                    <ChevronDown size={18} />
-                  </motion.div>
-                </button>
-
-                <AnimatePresence>
-                  {shippingOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: 'easeInOut' }}
-                      style={{ overflow: 'hidden' }}
-                    >
-                      <div style={{ padding: '14px 18px 18px', borderTop: '1px solid var(--border)' }}>
-                        <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
-                          All-India delivery available. We take extreme care in packaging your products to ensure they arrive in perfect condition. Handcrafted pieces are dispatched within 2-3 business days.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <ShippingReturnsAccordion
+                isOpen={shippingOpen}
+                onToggle={() => setShippingOpen((prev) => !prev)}
+              />
             </div>
 
           </div>

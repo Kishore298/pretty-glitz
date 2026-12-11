@@ -77,6 +77,16 @@ const paymentTransactionSchema = new mongoose.Schema(
       type: [paymentItemSnapshotSchema],
       validate: [(val) => Array.isArray(val) && val.length > 0, 'Payment must include at least one item.'],
     },
+    itemsSubtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    shippingCharge: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     amountRupees: {
       type: Number,
       required: true,
@@ -138,5 +148,13 @@ const paymentTransactionSchema = new mongoose.Schema(
 );
 
 paymentTransactionSchema.index({ createdAt: -1 });
+// Automatically purge abandoned / unpaid checkout attempts after 30 days (keep PAID & REFUNDED forever)
+paymentTransactionSchema.index(
+  { createdAt: 1 },
+  {
+    expireAfterSeconds: 30 * 24 * 60 * 60,
+    partialFilterExpression: { status: { $in: ['CREATED', 'FAILED', 'EXPIRED'] } },
+  }
+);
 
 module.exports = mongoose.model('PaymentTransaction', paymentTransactionSchema);

@@ -160,27 +160,29 @@ const verifyOtp = async (req, res) => {
 
     // Find or automatically create the customer account
     let user = await User.findOne({ mobile: cleanMobile, role: 'customer' });
+    const submittedName = name ? String(name).trim() : '';
 
     if (!user) {
-      const customerName = (name && String(name).trim()) || 'Customer';
       user = await User.create({
         role: 'customer',
-        name: customerName,
+        name: submittedName || 'Customer',
         mobile: cleanMobile,
       });
-    } else if (name && String(name).trim() && user.name === 'Customer') {
-      // Update name if user previously had placeholder name
-      user.name = String(name).trim();
+    } else if (submittedName && (!user.name || user.name.trim().toLowerCase() === 'customer')) {
+      user.name = submittedName;
       await user.save();
     }
 
+    const currentName = String(user.name || '').trim();
+    const requiresName = !currentName || currentName.toLowerCase() === 'customer';
     const token = generateToken(user);
 
     return res.status(200).json({
       success: true,
       token,
       user: sanitizeUser(user),
-      message: 'Login successful!',
+      requiresName,
+      message: requiresName ? 'OTP verified! Please enter your name to continue.' : 'Login successful!',
     });
   } catch (err) {
     console.error('[customerAuth] verifyOtp error:', err);
@@ -201,8 +203,38 @@ const getMe = async (req, res) => {
   }
 };
 
+// ─── Update Customer Profile Name (PUT /api/customer/auth/profile) ─────────────
+
+const updateProfile = async (req, res) => {
+  try {
+    const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+    if (rawName.length < 2 || rawName.length > 80) {
+      return res.status(400).json({ message: 'Please enter a valid full name (at least 2 characters).' });
+    }
+    if (rawName.toLowerCase() === 'customer') {
+      return res.status(400).json({ message: 'Please enter your actual name.' });
+    }
+
+    const user = await User.findById(req.user._id).select('-password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    user.name = rawName;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      user: sanitizeUser(user),
+      message: 'Profile updated successfully!',
+    });
+  } catch (err) {
+    console.error('[customerAuth] updateProfile error:', err);
+    return res.status(500).json({ message: 'Server error updating profile.' });
+  }
+};
+
 module.exports = {
   sendOtp,
   verifyOtp,
   getMe,
+  updateProfile,
 };

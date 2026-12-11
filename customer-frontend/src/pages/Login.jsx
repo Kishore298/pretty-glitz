@@ -11,20 +11,26 @@ import {
   AlertCircle,
   KeyRound,
   MessageCircle,
+  User,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 
 const Login = () => {
-  const { user, sendOtp, verifyOtp } = useContext(AuthContext);
+  const { user, sendOtp, verifyOtp, updateProfile } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname || '/account';
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get('redirect');
+  const safeRedirect = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : null;
+  const from = location.state?.from?.pathname || safeRedirect || '/account';
+  const isCheckoutRedirect = from === '/checkout' || location.state?.reason === 'checkout';
 
-  const [step, setStep] = useState('phone'); // 'phone' | 'otp'
+  const [step, setStep] = useState('phone'); // 'phone' | 'otp' | 'name'
   const [mobile, setMobile] = useState('');
   const [name, setName] = useState('');
   const [otp, setOtp] = useState('');
+  const [pendingToken, setPendingToken] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -87,14 +93,45 @@ const Login = () => {
     const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
     setLoading(true);
     try {
-      const res = await verifyOtp(cleanMobile, cleanOtp, name.trim());
+      const res = await verifyOtp(cleanMobile, cleanOtp);
       if (res.success) {
-        navigate(from, { replace: true });
+        if (res.requiresName) {
+          setPendingToken(res.token);
+          setStep('name');
+          setSuccessMsg('OTP verified! Please enter your name to finish signing in.');
+        } else {
+          navigate(from, { replace: true });
+        }
       } else {
         setError(res.message || 'Invalid 6-digit OTP code. Please try again.');
       }
     } catch {
       setError('Verification error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleNameSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    const cleanName = name.trim().replace(/\s+/g, ' ');
+    if (cleanName.length < 2) {
+      setError('Please enter your name (at least 2 characters).');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await updateProfile(cleanName, pendingToken);
+      if (res.success) {
+        navigate(from, { replace: true });
+      } else {
+        setError(res.message || 'Could not save your name. Please try again.');
+      }
+    } catch {
+      setError('Failed to save profile. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -162,7 +199,7 @@ const Login = () => {
                 margin: '0 auto 12px',
               }}
             >
-              {step === 'phone' ? <Phone size={24} /> : <KeyRound size={24} />}
+              {step === 'phone' ? <Phone size={24} /> : step === 'otp' ? <KeyRound size={24} /> : <User size={24} />}
             </div>
 
             <h1
@@ -175,12 +212,20 @@ const Login = () => {
                 lineHeight: 1.15,
               }}
             >
-              {step === 'phone' ? 'Customer Login' : 'Verify WhatsApp OTP'}
+              {step === 'phone'
+                ? 'Customer Login'
+                : step === 'otp'
+                ? 'Verify WhatsApp OTP'
+                : 'Your Full Name'}
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: 0, lineHeight: 1.5 }}>
               {step === 'phone'
-                ? 'Enter your mobile number to receive a one-time WhatsApp OTP'
-                : `Enter the code sent to your WhatsApp on +91 ${mobile.replace(/\D/g, '').slice(-10)}`}
+                ? (isCheckoutRedirect
+                    ? 'Sign in with your mobile number to continue to checkout & payment'
+                    : 'Enter your mobile number to receive a one-time WhatsApp OTP')
+                : step === 'otp'
+                ? `Enter the code sent to your WhatsApp on +91 ${mobile.replace(/\D/g, '').slice(-10)}`
+                : 'Tell us your name so we can personalise your orders & updates'}
             </p>
           </div>
 
@@ -300,40 +345,6 @@ const Login = () => {
                       }}
                     />
                   </div>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
-                      color: 'var(--text-muted)',
-                      marginBottom: 6,
-                    }}
-                  >
-                    Your Name (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your name"
-                    style={{
-                      width: '100%',
-                      background: 'var(--bg-main)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 12,
-                      height: 48,
-                      padding: '0 14px',
-                      outline: 'none',
-                      color: 'var(--text)',
-                      fontSize: '0.92rem',
-                      fontWeight: 500,
-                    }}
-                  />
                 </div>
 
                 <button
@@ -505,6 +516,83 @@ const Login = () => {
                 >
                   <span>{loading ? 'Verifying...' : 'Verify & Proceed'}</span>
                   <ShieldCheck size={17} />
+                </button>
+              </motion.form>
+            )}
+
+            {/* STEP 3: NAME ENTRY (ONLY IF NOT SAVED IN DB) */}
+            {step === 'name' && (
+              <motion.form
+                key="step-name"
+                onSubmit={handleNameSubmit}
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+              >
+                <div>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.06em',
+                      color: 'var(--text-muted)',
+                      marginBottom: 6,
+                    }}
+                  >
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Enter your full name"
+                    style={{
+                      width: '100%',
+                      background: 'var(--bg-main)',
+                      border: '2px solid var(--accent, #C4386C)',
+                      borderRadius: 12,
+                      height: 48,
+                      padding: '0 14px',
+                      outline: 'none',
+                      color: 'var(--text)',
+                      fontSize: '0.98rem',
+                      fontWeight: 600,
+                    }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || name.trim().length < 2}
+                  style={{
+                    width: '100%',
+                    height: 48,
+                    borderRadius: 12,
+                    background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
+                    border: 'none',
+                    color: '#FFFFFF',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    cursor: loading || name.trim().length < 2 ? 'not-allowed' : 'pointer',
+                    opacity: loading || name.trim().length < 2 ? 0.6 : 1,
+                    boxShadow: '0 4px 18px rgba(196, 56, 108, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 6,
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  <span>{loading ? 'Saving...' : 'Continue to PrettyGlitz'}</span>
+                  <ArrowRight size={17} />
                 </button>
               </motion.form>
             )}

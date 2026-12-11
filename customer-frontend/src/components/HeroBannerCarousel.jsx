@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { optimizeImageUrl } from '../utils/cloudinary';
+import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const HeroBannerCarousel = ({ banners = [], loading = false }) => {
@@ -182,14 +182,16 @@ const HeroBannerCarousel = ({ banners = [], loading = false }) => {
                   <picture className="hero-banner-picture">
                     <source
                       media="(max-width: 767px)"
-                      srcSet={mobileUrl ? optimizeImageUrl(mobileUrl, 900) : ''}
+                      srcSet={mobileUrl ? (getResponsiveImageSrcSet(mobileUrl, [800, 1600]) || optimizeImageUrl(mobileUrl, 1600)) : ''}
+                      sizes="100vw"
                     />
                     <source
                       media="(min-width: 768px)"
-                      srcSet={desktopUrl ? optimizeImageUrl(desktopUrl, 1920) : ''}
+                      srcSet={desktopUrl ? (getResponsiveImageSrcSet(desktopUrl, [800, 1600, 2400]) || optimizeImageUrl(desktopUrl, 2400)) : ''}
+                      sizes="100vw"
                     />
                     <img
-                      src={desktopUrl || mobileUrl ? optimizeImageUrl(desktopUrl || mobileUrl, 1600) : logoImg}
+                      src={desktopUrl || mobileUrl ? optimizeImageUrl(desktopUrl || mobileUrl, 2400) : logoImg}
                       alt={slide.title || 'PrettyGlitz Banner'}
                       className="hero-banner-img"
                       loading={idx === 0 ? 'eager' : 'lazy'}

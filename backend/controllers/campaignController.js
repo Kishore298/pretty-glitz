@@ -230,7 +230,10 @@ const createAndSendCampaign = async (req, res) => {
 
     campaign.stats.sentCount = sent;
     campaign.stats.failedCount = failed;
-    campaign.logs = logs;
+    // Keep all failed recipient logs + at most 200 sent logs so campaigns never approach MongoDB's 16MB doc limit
+    const failedLogs = logs.filter((l) => l.status === 'FAILED');
+    const deliveredSample = logs.filter((l) => l.status !== 'FAILED').slice(0, 200);
+    campaign.logs = [...failedLogs, ...deliveredSample];
     campaign.status = failed === 0 ? 'SENT' : sent > 0 ? 'PARTIAL' : 'FAILED';
     campaign.sentAt = new Date();
 

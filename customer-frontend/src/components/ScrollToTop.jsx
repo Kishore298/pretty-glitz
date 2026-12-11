@@ -27,8 +27,10 @@ const ScrollToTop = () => {
   useEffect(() => {
     const currentKey = location.pathname + location.search;
 
-    // Also track last non-cart page for Cart -> Continue Shopping
-    if (location.pathname !== '/cart') {
+    // Track last browsing page (skip cart/wishlist/checkout/login) so "Continue Shopping" never loops
+    const utilityRoutes = ['/cart', '/wishlist', '/checkout', '/login'];
+    const isUtilityRoute = utilityRoutes.includes(location.pathname);
+    if (!isUtilityRoute) {
       try {
         sessionStorage.setItem('pg_prev_page', currentKey + location.hash);
       } catch {}
@@ -38,7 +40,7 @@ const ScrollToTop = () => {
       const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       try {
         sessionStorage.setItem(`pg_pos_${currentKey}`, String(Math.round(scrollY)));
-        if (location.pathname !== '/cart') {
+        if (!isUtilityRoute) {
           sessionStorage.setItem('pg_prev_scroll', String(Math.round(scrollY)));
         }
       } catch {}

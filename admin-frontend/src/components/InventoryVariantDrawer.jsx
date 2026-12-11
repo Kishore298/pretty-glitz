@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, AlertTriangle, Layers, Palette, Save, RefreshCw } from 'lucide-react';
+import { X, Layers, Palette, Save } from 'lucide-react';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import toast from 'react-hot-toast';
 
