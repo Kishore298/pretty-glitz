@@ -1161,7 +1161,7 @@ section,
 @media (min-width: 1024px) {
   .product-info-wrapper {
     width: 37%;
-    padding-top: 2px;
+    padding-top: 0;
   }
 }
 
@@ -1348,7 +1348,7 @@ section,
 /* ─── Complete Your Look Product Card Collection Header ───────── */
 .collection-product-card-header {
   text-align: left;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
 }
 
 .collection-product-collection-heading {

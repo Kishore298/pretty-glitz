@@ -15,7 +15,7 @@ const MiniHeaderTruckIcon = () => (
 );
 
 const SafePackagingIcon = () => (
-  <svg width="58" height="50" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+  <svg width="46" height="40" viewBox="8 2 48 49" fill="none" aria-hidden="true">
     {/* Sparkles */}
     <path d="M23 5L24.3 8.2L27.5 9.5L24.3 10.8L23 14L21.7 10.8L18.5 9.5L21.7 8.2L23 5Z" fill="#FBBF24" />
     <path d="M38 3L39.6 7L43.5 8.5L39.6 10L38 14L36.4 10L32.5 8.5L36.4 7L38 3Z" fill="#F59E0B" />
@@ -40,7 +40,7 @@ const SafePackagingIcon = () => (
 );
 
 const FasterDispatchIcon = () => (
-  <svg width="58" height="50" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+  <svg width="50" height="38" viewBox="4 6 55 41" fill="none" aria-hidden="true">
     {/* Speed Streaks */}
     <line x1="6" y1="20" x2="18" y2="20" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
     <line x1="9" y1="27" x2="17" y2="27" stroke="#FBBF24" strokeWidth="2.5" strokeLinecap="round" />
@@ -63,7 +63,7 @@ const FasterDispatchIcon = () => (
 );
 
 const AllIndiaDeliveryIcon = () => (
-  <svg width="64" height="50" viewBox="0 0 72 54" fill="none" aria-hidden="true">
+  <svg width="56" height="36" viewBox="3 12 64 34" fill="none" aria-hidden="true">
     {/* Speed Lines */}
     <line x1="6" y1="17" x2="18" y2="17" stroke="#EC4899" strokeWidth="2.3" strokeLinecap="round" />
     <line x1="4" y1="23" x2="15" y2="23" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
@@ -134,7 +134,7 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
         aria-expanded={isOpen}
         style={{
           width: '100%',
-          padding: '15px 18px',
+          padding: '12px 16px',
           background: accordionSurface,
           border: 'none',
           cursor: 'pointer',
@@ -143,7 +143,7 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
           justifyContent: 'space-between',
           color: 'var(--text)',
           fontWeight: 700,
-          fontSize: '0.96rem',
+          fontSize: '0.94rem',
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
@@ -171,7 +171,7 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
           >
             <div
               style={{
-                padding: '18px 14px 16px',
+                padding: '9px 12px 11px',
                 borderTop: '1px solid var(--border)',
               }}
             >
@@ -194,18 +194,18 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
                         alignItems: 'center',
                         justifyContent: 'center',
                         textAlign: 'center',
-                        padding: '2px 6px',
+                        padding: '0 4px',
                         borderRight: idx < FEATURES.length - 1 ? '1px solid var(--border)' : 'none',
                       }}
                     >
-                      <div style={{ marginBottom: 6, height: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ marginBottom: 4, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <IconComp />
                       </div>
                       <span
                         style={{
-                          fontSize: '0.79rem',
+                          fontSize: '0.75rem',
                           fontWeight: 700,
-                          lineHeight: 1.28,
+                          lineHeight: 1.24,
                           color: 'var(--text)',
                         }}
                       >
@@ -221,22 +221,22 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
               {/* Dispatch Timeline Note Pill */}
               <div
                 style={{
-                  marginTop: 16,
-                  padding: '9px 14px',
+                  marginTop: 10,
+                  padding: '7px 12px',
                   borderRadius: 999,
                   background: isDark ? 'rgba(196, 56, 108, 0.14)' : '#FDF0F4',
                   border: '1px solid rgba(196, 56, 108, 0.18)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 8,
+                  gap: 7,
                   color: isDark ? '#F472B6' : '#C4386C',
-                  fontSize: '0.83rem',
+                  fontSize: '0.79rem',
                   fontWeight: 700,
                   textAlign: 'center',
                 }}
               >
-                <Calendar size={15} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+                <Calendar size={14} strokeWidth={2.2} style={{ flexShrink: 0 }} />
                 <span>Dispatch within 1–2 Business Days</span>
               </div>
             </div>

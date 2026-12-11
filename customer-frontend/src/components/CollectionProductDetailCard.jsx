@@ -39,7 +39,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   const [activeImg, setActiveImg] = useState(0);
   const [isEnlargedModalOpen, setIsEnlargedModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [shippingOpen, setShippingOpen] = useState(true);
+  const [shippingOpen, setShippingOpen] = useState(false);
   const [copyToast, setCopyToast] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
@@ -298,16 +298,16 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
 
   return (
     <div ref={cardTopRef} className={`collection-product-presentation ${isLast ? 'is-last' : ''}`}>
+      <div className="collection-product-card-header">
+        <span className="collection-product-collection-heading">
+          {product.category}
+        </span>
+      </div>
+
       <div className="product-detail-layout" style={{ width: '100%' }}>
 
         {/* ── Left Column: Clean Hero Product Gallery ───────────────── */}
         <div className="product-gallery-wrapper">
-          <div className="collection-product-card-header">
-            <span className="collection-product-collection-heading">
-              {product.category}
-            </span>
-          </div>
-
           <SwipeGalleryStage
             className="product-gallery-main collection-product-gallery-main"
             images={images}
