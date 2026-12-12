@@ -443,9 +443,12 @@ const Checkout = () => {
               throw new Error('Order verification returned incomplete response.');
             }
           } catch (verifyErr) {
-            const handled = await pollSessionUntilConfirmed(data.paymentSessionId);
+            const status = verifyErr.response?.status;
+            const serverMsg = verifyErr.response?.data?.message || '';
+            const shouldPoll = !status || status >= 500 || (status === 409 && /being finalized/i.test(serverMsg));
+            const handled = shouldPoll ? await pollSessionUntilConfirmed(data.paymentSessionId) : false;
             if (!handled) {
-              const errMsg = verifyErr.response?.data?.message || verifyErr.message || 'Payment verification failed.';
+              const errMsg = serverMsg || verifyErr.message || 'Payment verification failed.';
               setErrorMessage(errMsg);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }
@@ -474,6 +477,9 @@ const Checkout = () => {
       const msg = err.response?.data?.message || err.message || 'Unable to start payment. Please try again.';
       setErrorMessage(msg);
       setSubmitting(false);
+      if (err.response?.status === 400 && /stock|no longer available|sold out/i.test(msg) && validateCartStock) {
+        validateCartStock().catch(() => {});
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };

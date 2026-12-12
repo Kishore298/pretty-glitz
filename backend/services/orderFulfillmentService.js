@@ -54,23 +54,30 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
     throw new Error('Order must contain at least one item.');
   }
 
-  const resolvedItems = [];
-
+  const productIds = [];
   for (const rawItem of rawItems) {
     const productId = rawItem.productId || rawItem.product?._id || rawItem.product;
     if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
       throw new Error('Invalid product reference in cart.');
     }
+    productIds.push(productId.toString());
+  }
 
+  const uniqueProductIds = [...new Set(productIds)];
+  const prodDocs = await Product.find({ _id: { $in: uniqueProductIds } });
+  const prodMap = new Map(prodDocs.map((doc) => [doc._id.toString(), doc]));
+
+  const resolvedItems = [];
+  const variantBucketTotals = new Map();
+
+  for (const rawItem of rawItems) {
+    const productId = (rawItem.productId || rawItem.product?._id || rawItem.product).toString();
     const quantity = Math.max(1, parseInt(rawItem.quantity, 10) || 1);
-    const prodDoc = await Product.findById(productId);
+    const prodDoc = prodMap.get(productId);
     if (!prodDoc || prodDoc.isActive === false) {
       throw new Error(`"${rawItem.name || 'Item'}" is no longer available.`);
     }
-    const hasVariantsOrSizes =
-      (Array.isArray(prodDoc.colorVariants) && prodDoc.colorVariants.length > 0) ||
-      (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0);
-    if (!hasVariantsOrSizes && prodDoc.inStock === false) {
+    if (prodDoc.inStock === false) {
       throw new Error(`"${prodDoc.name}" is currently out of stock.`);
     }
 
@@ -81,9 +88,16 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
     let resolvedSize = rawItem.size || null;
     let resolvedPieceCount = rawItem.pieceCount ? Number(rawItem.pieceCount) : null;
     let resolvedImage = rawItem.image || prodDoc.images?.[0]?.url || '';
+    let stockBucketKey = `${productId}::SIMPLE`;
+    let stockLimit = typeof prodDoc.inStockCount === 'number' ? prodDoc.inStockCount : null;
+    let stockLabel = `"${prodDoc.name}"`;
 
     // 1. Validate Colour + Size or Standalone Size variant
-    if (Array.isArray(prodDoc.colorVariants) && prodDoc.colorVariants.length > 0 && (rawItem.colorVariantId || rawItem.colorName)) {
+    if (Array.isArray(prodDoc.colorVariants) && prodDoc.colorVariants.length > 0) {
+      if (!rawItem.colorVariantId && !rawItem.colorName) {
+        throw new Error(`Please select a colour for "${prodDoc.name}".`);
+      }
+
       const colorVar = rawItem.colorVariantId
         ? prodDoc.colorVariants.id?.(rawItem.colorVariantId) ||
           prodDoc.colorVariants.find((c) => c._id?.toString() === rawItem.colorVariantId.toString())
@@ -116,37 +130,43 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
         if (sizeVar.inStock === false) {
           throw new Error(`Size "${sizeVar.size}" (${colorVar.colorName}) is currently out of stock.`);
         }
-        if (typeof sizeVar.stockCount === 'number' && sizeVar.stockCount < quantity) {
-          throw new Error(
-            `Insufficient stock for "${prodDoc.name}" (${colorVar.colorName} - Size ${sizeVar.size}). Only ${sizeVar.stockCount} available.`
-          );
-        }
 
         resolvedSizeVariantId = sizeVar._id;
         resolvedSize = sizeVar.size;
+        stockBucketKey = `${productId}::${colorVar._id.toString()}::${sizeVar._id?.toString() || sizeVar.size}`;
+        stockLimit = typeof sizeVar.stockCount === 'number' ? sizeVar.stockCount : null;
+        stockLabel = `"${prodDoc.name}" (${colorVar.colorName} - Size ${sizeVar.size})`;
         if (typeof sizeVar.price === 'number' && sizeVar.price > 0) {
           authoritativePrice = sizeVar.price;
         }
+      } else {
+        stockBucketKey = `${productId}::${colorVar._id.toString()}::NOSIZE`;
+        stockLabel = `"${prodDoc.name}" (${colorVar.colorName})`;
       }
-    } else if (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0 && rawItem.size) {
+    } else if (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0) {
+      if (!rawItem.size && !rawItem.sizeVariantId) {
+        throw new Error(`Please select a size for "${prodDoc.name}".`);
+      }
       const matchedSize = prodDoc.sizes.find(
         (s) => s.size === rawItem.size || (rawItem.sizeVariantId && s._id?.toString() === rawItem.sizeVariantId.toString())
       );
       if (!matchedSize) {
-        throw new Error(`Size "${rawItem.size}" is no longer available for "${prodDoc.name}".`);
+        throw new Error(`Size "${rawItem.size || 'N/A'}" is no longer available for "${prodDoc.name}".`);
       }
       if (matchedSize.inStock === false) {
         throw new Error(`Size "${matchedSize.size}" of "${prodDoc.name}" is currently out of stock.`);
       }
-      if (typeof matchedSize.stockCount === 'number' && matchedSize.stockCount < quantity) {
-        throw new Error(
-          `Insufficient stock for "${prodDoc.name}" (Size ${matchedSize.size}). Only ${matchedSize.stockCount} available.`
-        );
-      }
       resolvedSizeVariantId = matchedSize._id || null;
       resolvedSize = matchedSize.size;
-    } else if (typeof prodDoc.inStockCount === 'number' && prodDoc.inStockCount < quantity) {
-      throw new Error(`Insufficient stock for "${prodDoc.name}". Only ${prodDoc.inStockCount} available.`);
+      stockBucketKey = `${productId}::NOSIZE_COLOR::${matchedSize.size}`;
+      stockLimit = typeof matchedSize.stockCount === 'number' ? matchedSize.stockCount : null;
+      stockLabel = `"${prodDoc.name}" (Size ${matchedSize.size})`;
+    }
+
+    const totalBucketQty = (variantBucketTotals.get(stockBucketKey) || 0) + quantity;
+    variantBucketTotals.set(stockBucketKey, totalBucketQty);
+    if (typeof stockLimit === 'number' && stockLimit < totalBucketQty) {
+      throw new Error(`Insufficient stock for ${stockLabel}. Only ${stockLimit} available.`);
     }
 
     // 2. Apply authoritative piece-count pricing if selected & defined
@@ -351,8 +371,8 @@ const summarizeGatewayPayload = (payload) => {
 
   // If another worker (e.g., webhook) holds PROCESSING_ORDER right now, wait briefly & return result
   if (!lockedTx) {
-    for (let i = 0; i < 6; i++) {
-      await new Promise((r) => setTimeout(r, 350));
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 120));
       const latest = await PaymentTransaction.findById(existingTx._id);
       if (latest?.status === 'PAID' && latest.orderId) {
         const ord = await Order.findOne({ orderId: latest.orderId });
@@ -625,78 +645,86 @@ const summarizeGatewayPayload = (payload) => {
       Cart.updateOne({ userId: lockedTx.userId }, { $set: { items: [] } }).catch(() => {});
     }
 
-    // ─── Post-Commit Asynchronous Notifications ───────────────────────────────
-    // 1. Auto-update out-of-stock flags
-    try {
-      const uniquePids = [...new Set(deductedItemsLog.map((d) => d.productId?.toString()).filter(Boolean))];
-      for (const pid of uniquePids) {
-        await checkAndUpdateOutOfStock(pid);
-      }
-    } catch {}
+    // ─── Post-Commit Asynchronous Notifications (non-blocking for fast checkout response) ───
+    const uniquePids = [...new Set(deductedItemsLog.map((d) => d.productId?.toString()).filter(Boolean))];
+    setImmediate(() => {
+      (async () => {
+        try {
+          await Promise.allSettled(uniquePids.map((pid) => checkAndUpdateOutOfStock(pid)));
+        } catch {}
 
-    // 2. Admin Panel persistent Notification + Socket / Web Push
-    try {
-      await Notification.create({
-        forRole: 'admin',
-        type: 'NEW_ORDER_REQUEST',
-        title: `New Paid Order: ${createdOrder.orderId}`,
-        message: `${createdOrder.customer.name} paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
-        orderId: createdOrder.orderId,
-        data: {
-          orderId: createdOrder.orderId,
-          customerName: createdOrder.customer.name,
-          customerMobile: createdOrder.customer.mobile,
-          totalAmount: createdOrder.totalAmount,
-          paymentStatus: 'PAID',
-          paymentId: createdOrder.paymentGatewayPaymentId,
-          itemsCount: createdOrder.items.length,
-        },
-        read: false,
+        try {
+          await Notification.create({
+            forRole: 'admin',
+            type: 'NEW_ORDER_REQUEST',
+            title: `New Paid Order: ${createdOrder.orderId}`,
+            message: `${createdOrder.customer.name} paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
+            orderId: createdOrder.orderId,
+            data: {
+              orderId: createdOrder.orderId,
+              customerName: createdOrder.customer.name,
+              customerMobile: createdOrder.customer.mobile,
+              totalAmount: createdOrder.totalAmount,
+              paymentStatus: 'PAID',
+              paymentId: createdOrder.paymentGatewayPaymentId,
+              itemsCount: createdOrder.items.length,
+            },
+            read: false,
+          });
+        } catch (notifErr) {
+          console.error('[Fulfillment] Notification.create failed:', notifErr.message);
+        }
+
+        try {
+          emitToAdmin('new_order', { orderId: createdOrder.orderId, totalAmount: createdOrder.totalAmount });
+          sendPushToAllAdmins({
+            title: `💳 New Paid Order: ${createdOrder.orderId}`,
+            body: `${createdOrder.customer.name} • Paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
+            icon: '/pretty-glitz-logo.png',
+            data: {
+              orderId: createdOrder.orderId,
+              url: `/order/${String(createdOrder.orderId || '').toLowerCase()}`,
+            },
+          }).catch((pushErr) => console.warn('[Fulfillment] sendPushToAllAdmins warning:', pushErr?.message));
+        } catch (pushOuterErr) {
+          console.warn('[Fulfillment] Admin push dispatch warning:', pushOuterErr.message);
+        }
+
+        const waUpdates = {};
+        await Promise.allSettled([
+          (async () => {
+            try {
+              const waRes = await whatsappService.sendOrderConfirmation(createdOrder);
+              waUpdates.whatsappSentAt = new Date();
+              waUpdates.whatsappSendCount = 1;
+              waUpdates.whatsappDeliveryStatus = waRes.simulated ? 'SIMULATED' : 'SENT';
+              waUpdates.whatsappLastMessageId = waRes.messageId || null;
+              waUpdates.whatsappLastSentType = 'ORDER_CONFIRMATION';
+            } catch (waErr) {
+              waUpdates.whatsappDeliveryStatus = 'FAILED';
+              console.warn('[Fulfillment] Customer WhatsApp confirmation warning:', waErr.message);
+            }
+          })(),
+          (async () => {
+            try {
+              const adminWaRes = await whatsappService.sendAdminNewOrderAlert(createdOrder);
+              waUpdates.adminWhatsappNotifiedAt = new Date();
+              waUpdates.adminWhatsappStatus = adminWaRes.simulated ? 'SIMULATED' : 'SENT';
+              waUpdates.adminWhatsappMessageId = adminWaRes.messageId || null;
+            } catch (adminWaErr) {
+              waUpdates.adminWhatsappStatus = 'FAILED';
+              console.warn('[Fulfillment] Admin WhatsApp template alert warning:', adminWaErr.message);
+            }
+          })(),
+        ]);
+
+        if (Object.keys(waUpdates).length > 0) {
+          await Order.updateOne({ _id: createdOrder._id }, { $set: waUpdates }).catch(() => {});
+        }
+      })().catch((bgErr) => {
+        console.error('[Fulfillment] Post-commit background pipeline error:', bgErr?.message || bgErr);
       });
-    } catch (notifErr) {
-      console.error('[Fulfillment] Notification.create failed:', notifErr.message);
-    }
-
-    try {
-      emitToAdmin('new_order', { orderId: createdOrder.orderId, totalAmount: createdOrder.totalAmount });
-      sendPushToAllAdmins({
-        title: `💳 New Paid Order: ${createdOrder.orderId}`,
-        body: `${createdOrder.customer.name} • Paid ₹${createdOrder.totalAmount} (${createdOrder.items.length} items)`,
-        icon: '/pretty-glitz-logo.png',
-        data: {
-          orderId: createdOrder.orderId,
-          url: `/order/${String(createdOrder.orderId || '').toLowerCase()}`,
-        },
-      }).catch((pushErr) => console.warn('[Fulfillment] sendPushToAllAdmins warning:', pushErr?.message));
-    } catch (pushOuterErr) {
-      console.warn('[Fulfillment] Admin push dispatch warning:', pushOuterErr.message);
-    }
-
-    // 3. Customer WhatsApp Order Confirmation via Cloud API
-    try {
-      const waRes = await whatsappService.sendOrderConfirmation(createdOrder);
-      createdOrder.whatsappSentAt = new Date();
-      createdOrder.whatsappSendCount = 1;
-      createdOrder.whatsappDeliveryStatus = waRes.simulated ? 'SIMULATED' : 'SENT';
-      createdOrder.whatsappLastMessageId = waRes.messageId || null;
-      createdOrder.whatsappLastSentType = 'ORDER_CONFIRMATION';
-    } catch (waErr) {
-      createdOrder.whatsappDeliveryStatus = 'FAILED';
-      console.warn('[Fulfillment] Customer WhatsApp confirmation warning:', waErr.message);
-    }
-
-    // 4. Admin WhatsApp Number Alert via Cloud API Template
-    try {
-      const adminWaRes = await whatsappService.sendAdminNewOrderAlert(createdOrder);
-      createdOrder.adminWhatsappNotifiedAt = new Date();
-      createdOrder.adminWhatsappStatus = adminWaRes.simulated ? 'SIMULATED' : 'SENT';
-      createdOrder.adminWhatsappMessageId = adminWaRes.messageId || null;
-    } catch (adminWaErr) {
-      createdOrder.adminWhatsappStatus = 'FAILED';
-      console.warn('[Fulfillment] Admin WhatsApp template alert warning:', adminWaErr.message);
-    }
-
-    await createdOrder.save().catch(() => {});
+    });
 
     return {
       success: true,

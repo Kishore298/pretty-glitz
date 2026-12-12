@@ -39,16 +39,12 @@ const isSizeAvailable = (s) =>
   Boolean(s) && s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0);
 
 const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVariantId = null, size = null) => {
-  if (!product || product.isActive === false) {
+  if (!product || product.isActive === false || product.inStock === false) {
     return { ok: false, reason: 'Product is not available.' };
   }
 
   const hasColorVariants = Array.isArray(product.colorVariants) && product.colorVariants.length > 0;
   const hasTopSizes = Array.isArray(product.sizes) && product.sizes.length > 0;
-
-  if (!hasColorVariants && !hasTopSizes && product.inStock === false) {
-    return { ok: false, reason: 'Product is not available.' };
-  }
 
   // 1. If product has color variations, enforce variant stock rules
   if (hasColorVariants) {
@@ -515,6 +511,17 @@ const validateCartStock = async (req, res) => {
       return res.status(400).json({ message: 'items array is required' });
     }
 
+    const uniqueIds = [
+      ...new Set(
+        items
+          .map((it) => it.productId || it.product?._id || it.product)
+          .filter((id) => id && mongoose.Types.ObjectId.isValid(id))
+          .map((id) => id.toString())
+      ),
+    ];
+    const prodDocs = uniqueIds.length > 0 ? await Product.find({ _id: { $in: uniqueIds } }) : [];
+    const prodMap = new Map(prodDocs.map((p) => [p._id.toString(), p]));
+
     const results = [];
     let allValid = true;
 
@@ -522,9 +529,9 @@ const validateCartStock = async (req, res) => {
       const productId = item.productId || item.product?._id || item.product;
       if (!productId) continue;
 
-      const product = await Product.findById(productId);
+      const product = prodMap.get(productId.toString());
 
-      if (!product || product.isActive === false) {
+      if (!product || product.isActive === false || product.inStock === false) {
         results.push({
           variantKey: item.variantKey,
           productId,
@@ -533,7 +540,9 @@ const validateCartStock = async (req, res) => {
           availableStock: 0,
           allowedQty: 0,
           currentPrice: 0,
-          reason: 'This product is no longer available.',
+          reason: !product || product.isActive === false
+            ? 'This product is no longer available.'
+            : `"${product.name}" is currently out of stock.`,
         });
         allValid = false;
         continue;

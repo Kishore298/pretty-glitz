@@ -62,6 +62,11 @@ const getShippingRate = async (req, res) => {
  */
 const createPaymentOrder = async (req, res) => {
   try {
+    const userId = extractUserId(req);
+    if (!userId) {
+      return res.status(401).json({ message: 'Please log in to continue with checkout and payment.' });
+    }
+
     const { customer, items, idempotencyKey } = req.body;
 
     if (!customer || !customer.name?.trim() || !customer.mobile?.trim() || !customer.address?.trim()) {
@@ -109,10 +114,6 @@ const createPaymentOrder = async (req, res) => {
     const authoritative = await resolveAuthoritativeCart(items, {
       shippingRupees: shippingInfo.shippingCharge,
     });
-    const userId = extractUserId(req);
-    if (!userId) {
-      return res.status(401).json({ message: 'Please log in to continue with checkout and payment.' });
-    }
     const receiptId = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 
     const customerSnapshot = {

@@ -1146,10 +1146,9 @@ const ProductDetail = () => {
                   <button
                     type="button"
                     onClick={() => setDiscoveryVisibleLimit((prev) => prev + 12)}
-                    className="category-tab-pill active"
-                    style={{ padding: '10px 22px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}
+                    className="pg-show-more-btn"
                   >
-                    Load More Designs ({fullDiscoveryList.length - discoveryVisibleLimit} more)
+                    Show More ({fullDiscoveryList.length - discoveryVisibleLimit})
                   </button>
                 </div>
               )}
