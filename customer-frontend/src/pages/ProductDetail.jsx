@@ -40,13 +40,11 @@ const ProductDetail = () => {
   const location = useLocation();
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
-  const [relatedTriggered, setRelatedTriggered] = useState(false);
-  const [showAllRelated, setShowAllRelated] = useState(false);
+  const [relatedVisibleCount, setRelatedVisibleCount] = useState(6);
   const relatedSentinelRef = useRef(null);
   const [productsByCategory, setProductsByCategory] = useState({});
   const [activeCategoryTab, setActiveCategoryTab] = useState('ALL');
   const [discoveryVisibleLimit, setDiscoveryVisibleLimit] = useState(12);
-  const [discoveryTriggered, setDiscoveryTriggered] = useState(false);
   const discoverySentinelRef = useRef(null);
 
   // Variation States
@@ -73,21 +71,73 @@ const ProductDetail = () => {
   const inWishlist = product ? isInWishlist(product._id) : false;
 
   useEffect(() => {
+    let cancelled = false;
+    setProduct(null);
     setActiveCustomImage(null);
     setSelectedColor(null);
     setSelectedSize(null);
+    setSelectedPieceCount(null);
     setRelatedProducts([]);
-    setRelatedTriggered(false);
-    setShowAllRelated(false);
+    setRelatedVisibleCount(6);
     setDiscoveryVisibleLimit(12);
-    setDiscoveryTriggered(false);
     setProductsByCategory({});
+    setActiveCategoryTab('ALL');
     setError('');
-    fetchProduct();
+
+    const loadProduct = async () => {
+      try {
+        // Consume early <head> guest prefetch when available to break HTML -> JS -> API waterfall
+        let data = null;
+        const prefetch = typeof window !== 'undefined' ? window.__PG_PRODUCT_PREFETCH__ : null;
+        if (prefetch && prefetch.key === id && prefetch.promise) {
+          try {
+            data = await prefetch.promise;
+          } catch {
+            data = null;
+          } finally {
+            window.__PG_PRODUCT_PREFETCH__ = null;
+          }
+        }
+
+        if (!data || !data._id) {
+          const res = await api.get(`/products/${encodeURIComponent(id)}`);
+          data = res.data;
+        }
+
+        if (cancelled) return;
+        setProduct(data);
+
+        // If accessed via MongoDB ObjectId, smoothly update the URL to friendly product slug
+        if (data?.name && /^[0-9a-fA-F]{24}$/.test(id)) {
+          const slug = slugify(data.name);
+          if (slug) {
+            window.history.replaceState(null, '', `/product/${slug}`);
+          }
+        }
+
+        // Keep color and size initially unselected per user instruction.
+        // Size must always be selected manually by the user, for both products with and without color variants.
+        setSelectedColor(null);
+        setSelectedSize(null);
+        setError('');
+
+        // Auto-select lowest piece count
+        if (data.pieceCounts?.length > 0) {
+          const sorted = [...data.pieceCounts].sort((a, b) => a.count - b.count);
+          setSelectedPieceCount(sorted[0]);
+        }
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      }
+    };
+
+    loadProduct();
+
     const hasRestoreState = Boolean(
       location.state?.restoreScrollY !== undefined ||
       window.history.state?.usr?.restoreScrollY !== undefined
     );
+    let raf = null;
     if (!hasRestoreState) {
       // Instantly reset scroll to top without visible smooth scrolling animation
       const html = document.documentElement;
@@ -98,75 +148,48 @@ const ProductDetail = () => {
       } catch (err) {
         window.scrollTo(0, 0);
       }
-      const raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
         html.style.scrollBehavior = prevBehavior;
       });
-      return () => cancelAnimationFrame(raf);
     }
+
+    return () => {
+      cancelled = true;
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const fetchProduct = async () => {
-    try {
-      // Consume early <head> guest prefetch when available to break HTML -> JS -> API waterfall
-      let data = null;
-      const prefetch = typeof window !== 'undefined' ? window.__PG_PRODUCT_PREFETCH__ : null;
-      if (prefetch && prefetch.key === id && prefetch.promise) {
-        try {
-          data = await prefetch.promise;
-        } catch {
-          data = null;
-        } finally {
-          window.__PG_PRODUCT_PREFETCH__ = null;
-        }
-      }
-
-      if (!data || !data._id) {
-        const res = await api.get(`/products/${encodeURIComponent(id)}`);
-        data = res.data;
-      }
-
-      setProduct(data);
-
-      // If accessed via MongoDB ObjectId, smoothly update the URL to friendly product slug
-      if (data?.name && /^[0-9a-fA-F]{24}$/.test(id)) {
-        const slug = slugify(data.name);
-        if (slug) {
-          window.history.replaceState(null, '', `/product/${slug}`);
-        }
-      }
-
-      // Keep color and size initially unselected per user instruction.
-      // Size must always be selected manually by the user, for both products with and without color variants.
-      setSelectedColor(null);
-      setSelectedSize(null);
-      setError('');
-
-      // Auto-select lowest piece count
-      if (data.pieceCounts?.length > 0) {
-        const sorted = [...data.pieceCounts].sort((a, b) => a.count - b.count);
-        setSelectedPieceCount(sorted[0]);
-      }
-    } catch (err) { console.error(err); }
-  };
-
   // Defer "Complete Your Look" same-category fetch/render until scrolled near viewport
   useEffect(() => {
-    if (!product?.category || relatedTriggered) return undefined;
+    const currentProductId = product?._id;
+    const currentCategory = product?.category;
+    if (!currentProductId || !currentCategory) return undefined;
+
+    let cancelled = false;
+    let fetched = false;
+
     const triggerRelated = async () => {
-      setRelatedTriggered(true);
+      if (fetched || cancelled) return;
+      fetched = true;
       try {
-        const rel = await api.get(`/products?category=${encodeURIComponent(product.category)}`);
-        setRelatedProducts(rel.data.filter(p => p._id !== product._id && p.isActive !== false));
+        const rel = await api.get(`/products?category=${encodeURIComponent(currentCategory)}`);
+        if (cancelled) return;
+        setRelatedProducts(
+          (rel.data || []).filter((p) => p._id !== currentProductId && p.isActive !== false)
+        );
       } catch (e) {
-        console.error('Error fetching related products:', e);
+        if (!cancelled) console.error('Error fetching related products:', e);
       }
     };
 
     const el = relatedSentinelRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
-      const t = setTimeout(triggerRelated, 1200);
-      return () => clearTimeout(t);
+      const t = setTimeout(triggerRelated, 400);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
     }
 
     const observer = new IntersectionObserver(
@@ -179,32 +202,46 @@ const ProductDetail = () => {
       { rootMargin: '450px 0px' }
     );
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [product, relatedTriggered]);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [product?._id, product?.category]);
 
   // Defer loading all-catalog discovery products until user scrolls near the bottom section
   useEffect(() => {
-    if (!product || discoveryTriggered) return undefined;
+    const currentProductId = product?._id;
+    const currentCategory = product?.category;
+    if (!currentProductId) return undefined;
+
+    let cancelled = false;
+    let fetched = false;
+
     const triggerFetch = async () => {
-      setDiscoveryTriggered(true);
+      if (fetched || cancelled) return;
+      fetched = true;
       try {
         const allRes = await api.get('/products');
+        if (cancelled) return;
         const grouped = {};
-        allRes.data.forEach(p => {
-          if (!p.category || p.category === product.category || p._id === product._id || p.isActive === false) return;
+        (allRes.data || []).forEach((p) => {
+          if (!p.category || p.category === currentCategory || p._id === currentProductId || p.isActive === false) return;
           if (!grouped[p.category]) grouped[p.category] = [];
           grouped[p.category].push(p);
         });
         setProductsByCategory(grouped);
       } catch (e) {
-        console.error('Error fetching discovery products:', e);
+        if (!cancelled) console.error('Error fetching discovery products:', e);
       }
     };
 
     const el = discoverySentinelRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
-      const t = setTimeout(triggerFetch, 1500);
-      return () => clearTimeout(t);
+      const t = setTimeout(triggerFetch, 500);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
     }
 
     const observer = new IntersectionObserver(
@@ -217,8 +254,11 @@ const ProductDetail = () => {
       { rootMargin: '500px 0px' }
     );
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [product, discoveryTriggered]);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [product?._id, product?.category]);
 
   // Combined gallery thumbnails: showcase images first, followed by each color variant's images
   const allGalleryThumbnails = React.useMemo(() => {
@@ -931,9 +971,10 @@ const ProductDetail = () => {
                     type="button"
                     className="product-accordion-btn"
                     onClick={() => setDetailsOpen(!detailsOpen)}
+                    aria-expanded={detailsOpen}
                     style={{
                       width: '100%',
-                      padding: '14px 18px',
+                      padding: '12px 16px',
                       background: isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAF5F0',
                       border: 'none',
                       cursor: 'pointer',
@@ -942,18 +983,17 @@ const ProductDetail = () => {
                       justifyContent: 'space-between',
                       color: 'var(--text)',
                       fontWeight: 700,
-                      fontSize: '0.96rem',
+                      fontSize: '0.94rem',
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <ListChecks size={17} style={{ color: 'var(--accent, #C4386C)' }} />
-                      <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.12rem', fontWeight: 700, letterSpacing: '0.01em' }}>
-                        Product Details &amp; Specifications
-                      </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                      <ListChecks size={17} style={{ color: 'var(--accent, #C4386C)', flexShrink: 0 }} />
+                      <span>Product Details &amp; Specifications</span>
                     </span>
                     <motion.div
                       animate={{ rotate: detailsOpen ? 180 : 0 }}
                       transition={{ duration: 0.2 }}
+                      style={{ display: 'flex', alignItems: 'center', color: 'var(--text)' }}
                     >
                       <ChevronDown size={18} />
                     </motion.div>
@@ -1000,7 +1040,8 @@ const ProductDetail = () => {
 
         {/* ── Same-Category & Subcategory Section: Complete Your Look ───── */}
         {relatedProducts.length > 0 && (() => {
-          const displayedRelated = showAllRelated ? relatedProducts : relatedProducts.slice(0, 4);
+          const displayedRelated = relatedProducts.slice(0, relatedVisibleCount);
+          const remainingCount = relatedProducts.length - displayedRelated.length;
           return (
             <div className="product-related-section">
               <div className="product-related-header">
@@ -1028,15 +1069,14 @@ const ProductDetail = () => {
                 ))}
               </div>
 
-              {!showAllRelated && relatedProducts.length > 4 && (
+              {remainingCount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
                   <button
                     type="button"
-                    onClick={() => setShowAllRelated(true)}
-                    className="category-tab-pill active"
-                    style={{ padding: '10px 22px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}
+                    onClick={() => setRelatedVisibleCount((prev) => prev + 6)}
+                    className="pg-show-more-btn"
                   >
-                    Show All {relatedProducts.length} {product.category} Designs
+                    Show More ({remainingCount})
                   </button>
                 </div>
               )}

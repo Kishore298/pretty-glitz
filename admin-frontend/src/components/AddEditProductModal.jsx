@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 import api from '../utils/api';
 import BangleVariationManager from './BangleVariationManager';
 import AdminDropdown from './AdminDropdown';
+import ConfirmModal from './ConfirmModal';
 import { fastPrepareImageForUpload } from '../utils/imageDimensionHelper';
 
 const field = (label, children, hint) => (
@@ -55,6 +56,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [missingImagesConfirm, setMissingImagesConfirm] = useState({ open: false, names: '', count: 0 });
 
   useEffect(() => {
     if (isOpen) {
@@ -287,13 +289,13 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
         );
         if (missingImageVariants.length > 0) {
           const namesStr = missingImageVariants.map((c) => c.colorName).join(', ');
-          const proceed = window.confirm(
-            `Notice: ${missingImageVariants.length} colour variation(s) (${namesStr}) do not have any photos uploaded yet. Do you want to proceed and save anyway?`
-          );
-          if (!proceed) {
-            setSaving(false);
-            return;
-          }
+          setSaving(false);
+          setMissingImagesConfirm({
+            open: true,
+            names: namesStr,
+            count: missingImageVariants.length,
+          });
+          return;
         }
 
         // 5. Ensure at least one variant is marked default
@@ -301,6 +303,20 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
         if (!hasDefault && variants.length > 0) {
           variants[0].isDefault = true;
         }
+      }
+    }
+
+    await performSave();
+  };
+
+  const performSave = async () => {
+    setSaving(true);
+    setError('');
+    const variants = formData.colorVariants || [];
+    if (variants.length > 0) {
+      const hasDefault = variants.some((c) => c.isDefault);
+      if (!hasDefault) {
+        variants[0].isDefault = true;
       }
     }
 
@@ -1029,6 +1045,24 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
           </motion.div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={missingImagesConfirm.open}
+        onClose={() => {
+          if (!saving) setMissingImagesConfirm({ open: false, names: '', count: 0 });
+        }}
+        onConfirm={async () => {
+          setMissingImagesConfirm({ open: false, names: '', count: 0 });
+          await performSave();
+        }}
+        title="Save Without Variation Photos?"
+        message={`${missingImagesConfirm.count} colour variation(s) do not have any photos uploaded yet. Do you want to proceed and save anyway?`}
+        itemName={missingImagesConfirm.names || null}
+        confirmText="Save Anyway"
+        cancelText="Go Back"
+        type="warning"
+        loading={saving}
+      />
     </AnimatePresence>
   );
 };

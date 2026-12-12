@@ -741,9 +741,10 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   type="button"
                   className="product-accordion-btn"
                   onClick={() => setDetailsOpen(!detailsOpen)}
+                  aria-expanded={detailsOpen}
                   style={{
                     width: '100%',
-                    padding: '14px 18px',
+                    padding: '12px 16px',
                     background: isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAF5F0',
                     border: 'none',
                     cursor: 'pointer',
@@ -752,14 +753,12 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                     justifyContent: 'space-between',
                     color: 'var(--text)',
                     fontWeight: 700,
-                    fontSize: '0.96rem',
+                    fontSize: '0.94rem',
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <ListChecks size={17} style={{ color: 'var(--accent, #C4386C)' }} />
-                    <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '1.12rem', fontWeight: 700, letterSpacing: '0.01em' }}>
-                      Product Details &amp; Specifications
-                    </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                    <ListChecks size={17} style={{ color: 'var(--accent, #C4386C)', flexShrink: 0 }} />
+                    <span>Product Details &amp; Specifications</span>
                   </span>
                   <motion.div
                     animate={{ rotate: detailsOpen ? 180 : 0 }}

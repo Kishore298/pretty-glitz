@@ -1059,12 +1059,12 @@ section,
   height: 100% !important;
 }
 
-/* Complete Your Look Companion Image: Full width, zero side white space, taller proportional height on larger screens */
+/* Complete Your Look Companion Image: Full width, zero side white space, slightly larger while remaining smaller than main hero */
 .collection-product-gallery-main {
   width: 100% !important;
   max-width: 100% !important;
-  height: 400px !important;
-  max-height: 400px !important;
+  height: 420px !important;
+  max-height: 420px !important;
   aspect-ratio: unset !important;
   margin: 0 auto;
   border-radius: 16px;
@@ -1331,13 +1331,14 @@ section,
 .product-size-btn {
   width: auto;
   min-width: unset;
+  min-height: 33px;
   height: auto;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
+  font-size: 0.77rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1605,12 +1606,12 @@ section,
     margin: 0 auto;
   }
 
-  /* Complete Your Look Companion Image on Mobile: Full width, zero side white space, reduced height */
+  /* Complete Your Look Companion Image on Mobile: Full width, zero side white space, slightly larger while smaller than main hero */
   .collection-product-gallery-main {
     width: 100% !important;
     max-width: 100% !important;
-    height: 274px !important;
-    max-height: 274px !important;
+    height: 292px !important;
+    max-height: 292px !important;
     aspect-ratio: unset !important;
     border-radius: 14px;
     margin: 0 auto;
@@ -1697,10 +1698,11 @@ section,
   .product-size-btn {
     width: auto;
     min-width: unset;
-    height: 26px !important;
-    padding: 2px 7px !important;
-    border-radius: 6px;
-    font-size: 0.69rem !important;
+    height: 31px !important;
+    min-height: 31px !important;
+    padding: 4px 9px !important;
+    border-radius: 7px;
+    font-size: 0.71rem !important;
   }
 
   .product-piece-btn {
@@ -1842,6 +1844,29 @@ section,
     padding: 8px 10px !important;
     gap: 10px !important;
     border-radius: 12px !important;
+  }
+}
+
+@media (min-width: 448px) and (max-width: 778px) {
+  .product-detail-gallery-main {
+    aspect-ratio: 1 / 0.92 !important;
+    max-height: 460px !important;
+  }
+
+  .collection-product-gallery-main {
+    height: clamp(340px, 64vw, 420px) !important;
+    max-height: 420px !important;
+  }
+}
+
+@media (min-width: 779px) and (max-width: 1023px) {
+  .product-detail-gallery-main {
+    max-height: 520px !important;
+  }
+
+  .collection-product-gallery-main {
+    height: 470px !important;
+    max-height: 470px !important;
   }
 }
 
@@ -2075,6 +2100,62 @@ section,
   color: #FFFFFF;
   background: var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2));
   box-shadow: 0 6px 18px rgba(196, 56, 108, 0.42);
+}
+
+/* ─── Show More Button (Distinct from Add to Cart Gradient) ─── */
+.pg-show-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 134, 11, 0.45);
+  background: linear-gradient(135deg, #E5C158, #B8860B);
+  color: #2A1800;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(184, 134, 11, 0.26);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.pg-show-more-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(184, 134, 11, 0.38);
+  filter: brightness(1.04);
+}
+
+.pg-show-more-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* ─── Product Card Category Header Above Card ─────────────── */
+.product-card-category-header {
+  text-align: left;
+  padding: 0 3px;
+  margin-bottom: 4px;
+  width: 100%;
+  min-height: 15px;
+  display: flex;
+  align-items: center;
+}
+
+.product-card-category-heading {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-muted, #8E8A9A);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s ease;
 }
 
 /* ─── Product Card Responsive & Dynamic Height ──────────────── */

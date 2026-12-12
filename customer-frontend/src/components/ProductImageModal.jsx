@@ -187,9 +187,11 @@ const ProductImageModal = ({
   }, [images.length, handlePrev, handleNext]);
 
   const currentItem = images[activeIndex];
-  const currentLabel = typeof currentItem === 'object'
-    ? (currentItem?.colorVariant?.colorName || currentItem?.label || '')
-    : '';
+  const selectedColorVariant = typeof currentItem === 'object' ? currentItem?.colorVariant : null;
+  const selectedColorName = selectedColorVariant?.colorName || '';
+  const firstColorImg = selectedColorVariant?.images?.[0];
+  const selectedColorThumbUrl = (typeof currentItem === 'object' ? currentItem?.url : null)
+    || (typeof firstColorImg === 'string' ? firstColorImg : firstColorImg?.url);
 
   // Show thumbnail section only if product has multiple images (omitted for single-image products per wireframe)
   const showThumbnailSection = images.length > 1;
@@ -219,33 +221,65 @@ const ProductImageModal = ({
             className={`product-image-modal-card ${isPortraitMode ? 'is-portrait-card' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header: Title, Price, Active Label & Close Button */}
+            {/* Header: Product Name (Brand Color + Complete Your Look sizing), Selected Color & Close Button */}
             <div className="product-image-modal-header">
-              <div style={{ minWidth: 0, flex: '1 1 auto', paddingRight: 10 }}>
+              <div className="product-image-modal-title-group">
                 <h3 className="product-image-modal-title">
                   {formatProductName(product.name)}
                 </h3>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--accent, #C4386C)' }}>
-                    ₹{product.price}
-                  </span>
-                  {currentLabel && (
-                    <span
+                {selectedColorName && (
+                  <span
+                    className="product-image-modal-color-pill"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      background: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(26, 17, 24, 0.05)',
+                      border: '1px solid var(--border)',
+                      padding: '2px 8px 2px 4px',
+                      borderRadius: 999,
+                      textTransform: 'capitalize',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <div
+                      aria-hidden="true"
                       style={{
-                        fontSize: '0.74rem',
-                        fontWeight: 700,
-                        color: 'var(--accent, #C4386C)',
-                        background: isDark ? 'rgba(196,56,108,0.22)' : 'rgba(196,56,108,0.08)',
-                        border: '1px solid rgba(196,56,108,0.25)',
-                        padding: '1px 7px',
-                        borderRadius: 6,
-                        textTransform: 'capitalize',
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        background: selectedColorVariant?.colorCode || 'var(--accent, #C4386C)',
+                        border: '1px solid rgba(0, 0, 0, 0.15)',
+                        flexShrink: 0,
                       }}
                     >
-                      {currentLabel}
+                      {selectedColorThumbUrl ? (
+                        <img
+                          src={optimizeImageUrl(selectedColorThumbUrl, 200)}
+                          alt=""
+                          width={16}
+                          height={16}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : null}
+                    </div>
+                    <span
+                      style={{
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {selectedColorName}
                     </span>
-                  )}
-                </div>
+                  </span>
+                )}
               </div>
 
               {/* Close Button */}
@@ -259,7 +293,7 @@ const ProductImageModal = ({
               </button>
             </div>
 
-            {/* Main Image Stage (1:1 on Main Product, 3:4 on Complete Your Look - GPU Swipe + Dots) */}
+            {/* Main Image Stage (GPU Swipe + Dots) */}
             <SwipeGalleryStage
               className={`product-image-modal-stage ${isPortraitMode ? 'is-portrait-stage' : 'is-square-stage'}`}
               images={images}
@@ -271,9 +305,6 @@ const ProductImageModal = ({
               priority
               borderRadius={14}
               showDotsBackground={false}
-              style={{
-                aspectRatio: aspectRatio || '1 / 1',
-              }}
             />
 
             {/* Controls Row: [<prev 1/9 next>] and [view details] side-by-side, or centered if no view details */}
@@ -507,7 +538,6 @@ const ProductImageModal = ({
                 margin: auto;
                 box-sizing: border-box;
                 transform: none !important;
-                max-height: 96vh;
               }
 
               .product-image-modal-header {
@@ -520,16 +550,58 @@ const ProductImageModal = ({
                 box-sizing: border-box;
               }
 
+              .product-image-modal-title-group {
+                min-width: 0;
+                flex: 1 1 auto;
+                padding-right: 10px;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+              }
+
+              .product-image-modal-color-pill {
+                flex-shrink: 0;
+              }
+
               .product-image-modal-title {
                 font-family: "Cormorant Garamond", Georgia, serif;
-                font-size: clamp(1.24rem, 3vw, 1.54rem);
-                font-weight: 700;
+                font-size: clamp(1.52rem, 3.2vw, 2.05rem);
+                font-weight: 800;
                 margin: 0;
-                color: var(--text);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                line-height: 1.2;
+                color: var(--accent, #C4386C);
+                background: linear-gradient(110deg, var(--accent, #C4386C) 0%, #d13b91 45%, var(--accent, #C4386C) 100%);
+                -webkit-background-clip: text;
+                background-clip: text;
+                -webkit-text-fill-color: transparent;
+                line-height: 1.15;
+                max-width: 100%;
+              }
+
+              @media (max-width: 768px) {
+                .product-image-modal-title-group {
+                  flex-wrap: nowrap;
+                  gap: 6px;
+                  padding-right: 8px;
+                  overflow: hidden;
+                }
+
+                .product-image-modal-title {
+                  font-size: clamp(1.12rem, 4.4vw, 1.34rem);
+                  line-height: 1.15;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                  min-width: 0;
+                  flex: 0 1 auto;
+                }
+
+                .product-image-modal-color-pill {
+                  flex: 0 1 auto;
+                  min-width: 0;
+                  max-width: 48%;
+                  overflow: hidden;
+                }
               }
 
               .product-image-modal-close-btn {
@@ -561,6 +633,7 @@ const ProductImageModal = ({
                 align-items: center;
                 justify-content: center;
                 width: 100%;
+                flex-shrink: 0;
                 border-radius: 14px;
                 overflow: hidden;
                 background: ${isDark ? '#14141e' : '#f7f4ee'};
@@ -569,13 +642,13 @@ const ProductImageModal = ({
               }
 
               .product-image-modal-stage.is-square-stage {
-                aspect-ratio: 1 / 1;
-                max-height: min(39vh, 320px);
+                height: 420px;
+                aspect-ratio: unset;
               }
 
               .product-image-modal-stage.is-portrait-stage {
-                aspect-ratio: 3 / 4;
-                max-height: min(42vh, 340px);
+                height: 435px;
+                aspect-ratio: unset;
               }
 
               /* Carousel Dot Indicators on Main Image Stage */
@@ -743,8 +816,14 @@ const ProductImageModal = ({
                 .product-image-modal-card {
                   max-width: 540px;
                 }
+                .product-image-modal-stage.is-square-stage {
+                  height: 500px;
+                }
+                .product-image-modal-stage.is-portrait-stage {
+                  height: 515px;
+                }
                 .modal-thumbnail-section {
-                  height: 212px;
+                  height: 118px;
                 }
                 .modal-thumbnail-grid {
                   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -756,8 +835,14 @@ const ProductImageModal = ({
                 .product-image-modal-card {
                   max-width: 600px;
                 }
+                .product-image-modal-stage.is-square-stage {
+                  height: 530px;
+                }
+                .product-image-modal-stage.is-portrait-stage {
+                  height: 545px;
+                }
                 .modal-thumbnail-section {
-                  height: 218px;
+                  height: 116px;
                 }
                 .modal-thumbnail-grid {
                   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -820,18 +905,37 @@ const ProductImageModal = ({
                 transform: translateX(-3px);
               }
 
-              @media (min-width: 769px) {
+              @media (min-width: 779px) {
                 .product-image-modal-root {
-                  padding: 20px;
+                  padding: 12px 20px;
+                  overflow: hidden;
+                  height: 100vh;
+                  height: 100dvh;
                 }
                 .product-image-modal-card {
-                  margin: auto;
+                  margin: 0 auto;
+                  height: 100%;
+                  max-height: calc(100vh - 24px);
+                  max-height: calc(100dvh - 24px);
+                  justify-content: center;
+                }
+                .product-image-modal-header,
+                .modal-controls-row,
+                .modal-thumbnail-section,
+                .modal-footer-row {
+                  flex-shrink: 0;
                 }
                 .product-image-modal-stage.is-square-stage {
-                  max-height: 380px;
+                  height: min(530px, calc(100vh - 268px));
+                  height: min(530px, calc(100dvh - 268px));
+                  min-height: 280px;
+                  flex-shrink: 1;
                 }
                 .product-image-modal-stage.is-portrait-stage {
-                  max-height: 410px;
+                  height: min(545px, calc(100vh - 268px));
+                  height: min(545px, calc(100dvh - 268px));
+                  min-height: 280px;
+                  flex-shrink: 1;
                 }
               }
 

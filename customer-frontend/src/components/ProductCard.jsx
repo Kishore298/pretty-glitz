@@ -122,8 +122,18 @@ const ProductCard = ({ product, showVariants = false }) => {
 
   return (
     <>
-      <Link to={getProductUrl(product)} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
+      <Link to={getProductUrl(product)} style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+        <div className="product-card-category-header">
+          <span
+            className="product-card-category-heading"
+            style={{ color: isHovered ? 'var(--accent)' : undefined }}
+          >
+            {product.subcategoryId?.name || product.category}
+          </span>
+        </div>
+
         <div
+        className="product-card"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{
@@ -141,6 +151,7 @@ const ProductCard = ({ product, showVariants = false }) => {
             : (isDark ? '0 2px 6px rgba(0,0,0,0.3)' : '0 2px 6px rgba(26,17,24,0.03)'),
           transform: isHovered ? 'translateY(-3px)' : 'none',
           height: 'auto',
+          width: '100%',
         }}
       >
         {/* Image Container with Mobile Touch Swipe & Detail Page Navigation */}
@@ -376,22 +387,6 @@ const ProductCard = ({ product, showVariants = false }) => {
           padding: '2px 2px 0',
           width: '100%',
         }}>
-          <span style={{
-            fontSize: '0.64rem',
-            color: isHovered ? 'var(--accent)' : 'var(--text-muted)',
-            marginBottom: 1,
-            textTransform: 'uppercase',
-            fontWeight: 700,
-            letterSpacing: '0.08em',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            maxWidth: '100%',
-            transition: 'color 0.2s ease',
-          }}>
-            {product.subcategoryId?.name || product.category}
-          </span>
-
           <h3 className="product-card-title" style={{
             fontFamily: '"Cormorant Garamond", Georgia, serif',
             fontSize: '1.02rem',

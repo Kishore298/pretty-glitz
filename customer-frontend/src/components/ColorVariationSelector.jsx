@@ -28,6 +28,31 @@ const ColorVariationSelector = ({
   const prevHeightRef = useRef(null);
   const isFirstMountRef = useRef(true);
   const animTimeoutRef = useRef(null);
+  const prefetchedHeroUrlsRef = useRef(new Set());
+
+  const availableColorVariants = useMemo(
+    () => (colorVariants || []).filter((cVar) => !isColorCompletelyOutOfStock(cVar)),
+    [colorVariants]
+  );
+
+  const prefetchHeroImage = useCallback((rawUrl) => {
+    if (!rawUrl || typeof Image === 'undefined') return;
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const targetWidth = isNarrow ? 800 : 1600;
+    const cacheKey = `${rawUrl}|${targetWidth}`;
+    if (prefetchedHeroUrlsRef.current.has(cacheKey)) return;
+    prefetchedHeroUrlsRef.current.add(cacheKey);
+    const img = new Image();
+    img.src = optimizeImageUrl(rawUrl, targetWidth);
+  }, []);
+
+  const prefetchAllColorHeroes = useCallback(() => {
+    availableColorVariants.forEach((cv) => {
+      const firstImg = cv?.images?.[0];
+      const imgUrl = (typeof firstImg === 'string' ? firstImg : firstImg?.url) || fallbackImage;
+      if (imgUrl) prefetchHeroImage(imgUrl);
+    });
+  }, [availableColorVariants, fallbackImage, prefetchHeroImage]);
 
   const [containerWidth, setContainerWidth] = useState(() =>
     typeof document !== 'undefined'
@@ -60,11 +85,6 @@ const ColorVariationSelector = ({
       window.removeEventListener('resize', updateWidth);
     };
   }, [updateWidth, colorVariants]);
-
-  const availableColorVariants = useMemo(
-    () => (colorVariants || []).filter((cVar) => !isColorCompletelyOutOfStock(cVar)),
-    [colorVariants]
-  );
 
   const isMobile = containerWidth < 520;
   const gridGap = isMobile ? 6 : 8;
@@ -164,130 +184,162 @@ const ColorVariationSelector = ({
           justifyContent: 'space-between',
           marginBottom: 4,
           gap: 8,
-          flexWrap: 'wrap',
+          flexWrap: 'nowrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'nowrap',
+            minWidth: 0,
+            flex: '1 1 auto',
+          }}
+        >
           <span
             style={{
               fontSize: '0.85rem',
               fontWeight: 700,
               color: 'var(--text)',
               letterSpacing: '-0.01em',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
             Choose Colour
           </span>
-          <span
-            style={{
-              fontSize: '0.80rem',
-              fontWeight: 500,
-              color: 'var(--text-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            (
-            {hasMore ? (
-              <button
-                type="button"
-                onClick={handleToggleExpand}
+
+          {selectedColor && (
+            <div
+              key={selectedColor._id || selectedColor.colorName}
+              className="pg-selected-color-pill"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '2px 8px 2px 4px',
+                borderRadius: 999,
+                background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(26,17,24,0.04)',
+                border: '1px solid var(--border)',
+                minWidth: 0,
+                maxWidth: '100%',
+                overflow: 'hidden',
+              }}
+            >
+              {/* Mini Color Swatch */}
+              <div
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  cursor: 'pointer',
-                  color: 'var(--accent, #C4386C)',
-                  fontSize: '0.80rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.01em',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 3,
-                  textDecoration: 'underline',
+                  width: 16,
+                  height: 16,
+                  borderRadius: '50%',
+                  overflow: 'hidden',
+                  background: selectedColor.colorCode || '#C4386C',
+                  border: '1px solid rgba(0,0,0,0.15)',
+                  flexShrink: 0,
                 }}
-                title={isExpanded ? 'Collapse to single row' : `Show all ${totalCount} colours`}
               >
-                <span>{isExpanded ? 'Show fewer' : `Show all (${totalCount})`}</span>
-                <ChevronDown
-                  size={13}
-                  style={{
-                    transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
-                  }}
-                />
-              </button>
-            ) : (
-              <span>
-                {totalCount} {totalCount === 1 ? 'colour' : 'colours'}
+                {(() => {
+                  const firstImg = selectedColor.images?.[0];
+                  const thumbUrl = (typeof firstImg === 'string' ? firstImg : firstImg?.url) || fallbackImage;
+                  return thumbUrl ? (
+                    <img
+                      src={optimizeImageUrl(thumbUrl, 200)}
+                      alt=""
+                      width={16}
+                      height={16}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : null;
+                })()}
+              </div>
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  color: 'var(--text)',
+                  textTransform: 'capitalize',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+                title={selectedColor.colorName}
+              >
+                {selectedColor.colorName}
               </span>
-            )}
-            )
-          </span>
+            </div>
+          )}
         </div>
 
-        {selectedColor && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '2px 8px 2px 4px',
-              borderRadius: 999,
-              background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(26,17,24,0.04)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            {/* Mini Color Swatch */}
-            <div
+        <span
+          style={{
+            fontSize: '0.80rem',
+            fontWeight: 500,
+            color: 'var(--text-muted)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {hasMore ? (
+            <button
+              type="button"
+              onClick={handleToggleExpand}
               style={{
-                width: 16,
-                height: 16,
-                borderRadius: '50%',
-                overflow: 'hidden',
-                background: selectedColor.colorCode || '#C4386C',
-                border: '1px solid rgba(0,0,0,0.15)',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                color: 'var(--accent, #C4386C)',
+                fontSize: '0.80rem',
+                fontWeight: 700,
+                letterSpacing: '0.01em',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                textDecoration: 'underline',
+                whiteSpace: 'nowrap',
                 flexShrink: 0,
               }}
+              title={isExpanded ? 'Collapse to single row' : `Show all ${totalCount} colours`}
             >
-              {(() => {
-                const firstImg = selectedColor.images?.[0];
-                const thumbUrl = (typeof firstImg === 'string' ? firstImg : firstImg?.url) || fallbackImage;
-                return thumbUrl ? (
-                  <img
-                    src={optimizeImageUrl(thumbUrl, 200)}
-                    alt=""
-                    width={16}
-                    height={16}
-                    loading="lazy"
-                    decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                ) : null;
-              })()}
-            </div>
-            <span
-              style={{
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                color: 'var(--text)',
-                textTransform: 'capitalize',
-              }}
-            >
-              {selectedColor.colorName}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                {isExpanded ? 'Show fewer' : `Show all (${totalCount})`}
+              </span>
+              <ChevronDown
+                size={13}
+                style={{
+                  flexShrink: 0,
+                  transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              />
+            </button>
+          ) : (
+            <span style={{ whiteSpace: 'nowrap' }}>
+              ({totalCount} {totalCount === 1 ? 'colour' : 'colours'})
             </span>
-          </div>
-        )}
+          )}
+        </span>
       </div>
 
       {/* Smooth Height-Animated Outer Wrapper */}
-      <div ref={outerWrapperRef} style={{ width: '100%' }}>
+      <div
+        ref={outerWrapperRef}
+        style={{ width: '100%' }}
+        onMouseEnter={prefetchAllColorHeroes}
+        onTouchStart={prefetchAllColorHeroes}
+      >
         <div
           ref={containerRef}
           className={`color-variation-container ${isExpanded ? 'is-expanded' : 'is-collapsed'}`}
           onScroll={() => {
             if (!swatchesUnlocked) setSwatchesUnlocked(true);
+            prefetchAllColorHeroes();
           }}
           style={
             isExpanded
@@ -336,6 +388,9 @@ const ColorVariationSelector = ({
                   isExtraRowItem ? 'pg-color-reveal' : ''
                 }`}
                 type="button"
+                onMouseEnter={() => prefetchHeroImage(thumbImg)}
+                onFocus={() => prefetchHeroImage(thumbImg)}
+                onTouchStart={() => prefetchHeroImage(thumbImg)}
                 onClick={() => onSelectColor && onSelectColor(cVar)}
                 title={`${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : ''}`}
                 aria-label={`Select colour ${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : ''}`}
@@ -347,9 +402,11 @@ const ColorVariationSelector = ({
                   alignItems: 'center',
                   padding: '5px 4px 6px',
                   borderRadius: 12,
-                  border: isSelected
-                    ? '2px solid var(--accent, #C4386C)'
-                    : '1px solid var(--border)',
+                  borderWidth: '1.5px',
+                  borderStyle: 'solid',
+                  borderColor: isSelected
+                    ? 'var(--accent, #C4386C)'
+                    : 'var(--border)',
                   background: isSelected
                     ? isDark
                       ? 'rgba(196,56,108,0.18)'
@@ -357,9 +414,10 @@ const ColorVariationSelector = ({
                     : isDark
                     ? 'rgba(255,255,255,0.03)'
                     : '#FFFFFF',
-                  boxShadow: isSelected ? '0 3px 12px rgba(196,56,108,0.25)' : 'none',
+                  boxShadow: isSelected ? '0 4px 14px rgba(196,56,108,0.26)' : '0 0 0 rgba(0,0,0,0)',
+                  transform: isSelected ? 'translateY(-1px)' : 'translateY(0)',
                   cursor: 'pointer',
-                  transition: 'border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease',
+                  transition: 'border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease',
                   userSelect: 'none',
                   opacity: isOutOfStock ? 0.5 : 1,
                   width: isExpanded ? '100%' : cardWidth,
@@ -372,6 +430,7 @@ const ColorVariationSelector = ({
                 {/* Selected Checkmark Badge */}
                 {isSelected && (
                   <span
+                    className="pg-color-check-badge"
                     style={{
                       position: 'absolute',
                       top: 4,
@@ -442,6 +501,8 @@ const ColorVariationSelector = ({
                         height: '100%',
                         objectFit: 'cover',
                         display: 'block',
+                        transform: isSelected ? 'scale(1.04)' : 'scale(1)',
+                        transition: 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
                       }}
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
@@ -465,6 +526,7 @@ const ColorVariationSelector = ({
                     fontSize: '0.73rem',
                     fontWeight: isSelected ? 700 : 500,
                     color: isSelected ? 'var(--accent, #C4386C)' : 'var(--text)',
+                    transition: 'color 0.28s ease',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -499,6 +561,35 @@ const ColorVariationSelector = ({
         }
         .pg-color-reveal {
           animation: pgColorItemReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes pgCheckBadgeIn {
+          from {
+            opacity: 0;
+            transform: scale(0.6);
+          }
+          to {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        .pg-color-check-badge {
+          animation: pgCheckBadgeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes pgSelectedPillIn {
+          from {
+            opacity: 0;
+            transform: translateY(-2px) scale(0.96);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+        .pg-selected-color-pill {
+          animation: pgSelectedPillIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .color-variation-card:active {
+          transform: scale(0.96) !important;
         }
       `}</style>
     </div>

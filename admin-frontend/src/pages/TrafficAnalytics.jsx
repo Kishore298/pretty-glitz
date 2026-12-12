@@ -16,6 +16,7 @@ import {
 import api from '../utils/api';
 import PageHeader from '../components/PageHeader';
 import AdminDropdown from '../components/AdminDropdown';
+import ConfirmModal from '../components/ConfirmModal';
 import { getStorefrontUrl } from '../config/constants';
 
 const formatDuration = (totalSeconds) => {
@@ -33,6 +34,8 @@ const formatDuration = (totalSeconds) => {
 
 const TrafficAnalytics = () => {
   const [loading, setLoading] = useState(true);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [range, setRange] = useState('30d'); // 'today' | '7d' | '30d'
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('uniqueVisitors'); // 'uniqueVisitors' | 'totalViews' | 'avgDurationSeconds'
@@ -79,19 +82,24 @@ const TrafficAnalytics = () => {
     fetchTrafficData();
   }, [fetchTrafficData]);
 
-  const handleResetData = async () => {
-    if (!window.confirm('Are you sure you want to reset all storefront traffic analytics data? This will clear test visits and start counts fresh.')) {
-      return;
-    }
+  const handleResetData = () => {
+    setResetConfirmOpen(true);
+  };
+
+  const confirmResetData = async () => {
+    setResetting(true);
     setLoading(true);
     try {
       await api.delete('/analytics/traffic/reset');
       toast.success('Traffic analytics reset successfully');
+      setResetConfirmOpen(false);
       fetchTrafficData();
     } catch (err) {
       console.error('Error resetting traffic analytics:', err);
       toast.error('Failed to reset traffic data');
       setLoading(false);
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -562,6 +570,20 @@ const TrafficAnalytics = () => {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={resetConfirmOpen}
+        onClose={() => {
+          if (!resetting) setResetConfirmOpen(false);
+        }}
+        onConfirm={confirmResetData}
+        title="Reset Traffic Analytics?"
+        message="Are you sure you want to reset all storefront traffic analytics data? This will clear recorded visits and start counts fresh."
+        confirmText="Reset Analytics"
+        cancelText="Cancel"
+        type="danger"
+        loading={resetting}
+      />
     </div>
   );
 };

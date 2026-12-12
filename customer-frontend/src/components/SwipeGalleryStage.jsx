@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
@@ -50,12 +50,38 @@ const SwipeGalleryStage = ({
   const clampedIndex = safeCount > 0 ? Math.max(0, Math.min(activeIndex, safeCount - 1)) : 0;
   const prevIndexRef = useRef(clampedIndex);
   const crossfadeTimerRef = useRef(null);
+  const crossfadeFallbackRef = useRef(null);
+  const slideImgRefs = useRef({});
+  const activeCrossfadeRef = useRef(null);
   const [crossfadeOverlay, setCrossfadeOverlay] = useState(null);
 
-  // Keep track synced to clampedIndex whenever index changes externally.
-  // For adjacent steps (|delta| <= 1), animate GPU translate3d slide.
-  // For multi-slide jumps (e.g. clicking a color swatch), snap track + crossfade smoothly.
-  useEffect(() => {
+  const startCrossfadeOut = useCallback(() => {
+    if (crossfadeFallbackRef.current) {
+      clearTimeout(crossfadeFallbackRef.current);
+      crossfadeFallbackRef.current = null;
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setCrossfadeOverlay((cur) => {
+          const next = cur ? { ...cur, fading: true } : null;
+          activeCrossfadeRef.current = next;
+          return next;
+        });
+      });
+    });
+    if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
+    crossfadeTimerRef.current = setTimeout(() => {
+      activeCrossfadeRef.current = null;
+      setCrossfadeOverlay(null);
+    }, 290);
+  }, []);
+
+  // Keep track synced to clampedIndex synchronously before paint via useLayoutEffect.
+  // - Initial mount / no change: position immediately with no transition.
+  // - Adjacent steps (|delta| === 1): smooth GPU translate3d slide.
+  // - Multi-slide switches (|delta| > 1, e.g. 2nd/3rd color): snap track before paint and
+  //   dissolve smoothly from the exact already-decoded previous bitmap via crossfadeOverlay.
+  useLayoutEffect(() => {
     const track = trackRef.current;
     const prevIdx = prevIndexRef.current;
     const delta = Math.abs(clampedIndex - prevIdx);
@@ -63,36 +89,68 @@ const SwipeGalleryStage = ({
 
     if (!track) return;
 
+    if (delta === 0) {
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
+      return;
+    }
+
     if (delta > 1) {
+      const ongoing = activeCrossfadeRef.current;
       const prevItem = images[prevIdx];
       const prevRawUrl = typeof prevItem === 'string' ? prevItem : prevItem?.url;
       const isPrevLogo = !prevRawUrl || (typeof prevRawUrl === 'string' && (prevRawUrl === logoImg || prevRawUrl.includes('pretty-glitz-logo')));
-      const prevSrc = !isPrevLogo ? optimizeImageUrl(prevRawUrl, imageWidth) : logoImg;
+      const prevImgEl = slideImgRefs.current[prevIdx];
+      const prevFallbackSrc = !isPrevLogo ? optimizeImageUrl(prevRawUrl, imageWidth) : logoImg;
+      const prevSrc = ongoing && !ongoing.fading
+        ? ongoing.src
+        : (prevImgEl?.currentSrc || prevFallbackSrc);
+      const prevSrcSet = ongoing && !ongoing.fading
+        ? ongoing.srcSet
+        : (!isPrevLogo ? getResponsiveImageSrcSet(prevRawUrl, [800, 1600]) : undefined);
 
       track.style.transition = 'none';
       track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
 
       if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
-      setCrossfadeOverlay({ src: prevSrc, isLogo: isPrevLogo, fading: false });
+      if (crossfadeFallbackRef.current) clearTimeout(crossfadeFallbackRef.current);
 
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setCrossfadeOverlay((cur) => (cur ? { ...cur, fading: true } : null));
-        });
-      });
+      const overlayState = {
+        src: prevSrc,
+        srcSet: prevSrcSet,
+        isLogo: ongoing && !ongoing.fading ? ongoing.isLogo : isPrevLogo,
+        fading: false,
+        targetIdx: clampedIndex,
+      };
+      activeCrossfadeRef.current = overlayState;
+      setCrossfadeOverlay(overlayState);
 
-      crossfadeTimerRef.current = setTimeout(() => {
-        setCrossfadeOverlay(null);
-      }, 280);
+      const targetImgEl = slideImgRefs.current[clampedIndex];
+      if (targetImgEl && targetImgEl.complete && targetImgEl.naturalWidth > 0) {
+        if (typeof targetImgEl.decode === 'function') {
+          targetImgEl.decode().then(startCrossfadeOut).catch(startCrossfadeOut);
+        } else {
+          startCrossfadeOut();
+        }
+      } else {
+        crossfadeFallbackRef.current = setTimeout(() => {
+          startCrossfadeOut();
+        }, 900);
+      }
     } else {
-      track.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+      if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
+      if (crossfadeFallbackRef.current) clearTimeout(crossfadeFallbackRef.current);
+      activeCrossfadeRef.current = null;
+      setCrossfadeOverlay(null);
+      track.style.transition = 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)';
       track.style.transform = `translate3d(-${clampedIndex * 100}%, 0, 0)`;
     }
-  }, [clampedIndex, images, imageWidth]);
+  }, [clampedIndex, images, imageWidth, startCrossfadeOut]);
 
   useEffect(() => {
     return () => {
       if (crossfadeTimerRef.current) clearTimeout(crossfadeTimerRef.current);
+      if (crossfadeFallbackRef.current) clearTimeout(crossfadeFallbackRef.current);
     };
   }, []);
 
@@ -108,24 +166,28 @@ const SwipeGalleryStage = ({
     }
   }, [clampedIndex]);
 
-  // Preload adjacent slides only on priority galleries or once the user starts swiping
+  // Preload adjacent slides at the viewport-matched srcSet width so swipes & switches are cached
   useEffect(() => {
     if (safeCount <= 1 || typeof Image === 'undefined') return;
     if (!priority && clampedIndex === 0) return;
 
     const timer = setTimeout(() => {
-      const prevIdx = (clampedIndex - 1 + safeCount) % safeCount;
-      const nextIdx = (clampedIndex + 1) % safeCount;
-      const targets = clampedIndex === 0 ? [nextIdx] : [prevIdx, nextIdx];
+      const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+      const preloadW = isNarrow ? Math.min(800, imageWidth) : imageWidth;
+      const targets = new Set();
+      for (let offset = -2; offset <= 2; offset += 1) {
+        if (offset === 0) continue;
+        targets.add((clampedIndex + offset + safeCount) % safeCount);
+      }
       targets.forEach((idx) => {
         const item = images[idx];
         const rawUrl = typeof item === 'string' ? item : item?.url;
         if (rawUrl) {
           const img = new Image();
-          img.src = optimizeImageUrl(rawUrl, imageWidth);
+          img.src = optimizeImageUrl(rawUrl, preloadW);
         }
       });
-    }, priority ? 350 : 0);
+    }, priority ? 250 : 0);
 
     return () => clearTimeout(timer);
   }, [clampedIndex, safeCount, images, imageWidth, priority]);
@@ -278,8 +340,6 @@ const SwipeGalleryStage = ({
           display: 'flex',
           width: '100%',
           height: '100%',
-          transform: `translate3d(-${clampedIndex * 100}%, 0, 0)`,
-          transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
           willChange: safeCount > 1 ? 'transform' : 'auto',
         }}
       >
@@ -305,17 +365,30 @@ const SwipeGalleryStage = ({
                   userSelect: 'none',
                 }}
               >
-                {isNearSlide ? (
+                {isNearSlide || isActiveSlide || safeCount <= 24 ? (
                   <img
+                    ref={(el) => {
+                      if (el) slideImgRefs.current[idx] = el;
+                    }}
                     src={optSrc}
                     srcSet={srcSet}
                     sizes={srcSet ? sizes : undefined}
                     alt={`${alt} ${safeCount > 1 ? `(${idx + 1})` : ''}`.trim()}
-                    loading={shouldLoadEager ? 'eager' : 'lazy'}
+                    loading={shouldLoadEager || isActiveSlide || Math.abs(idx - clampedIndex) <= 3 ? 'eager' : 'lazy'}
                     fetchPriority={priority && isActiveSlide ? 'high' : undefined}
-                    decoding={priority && isActiveSlide ? 'sync' : 'async'}
+                    decoding={isActiveSlide ? 'sync' : 'async'}
                     draggable={false}
                     className={isLogoPlaceholder ? 'pg-gallery-logo-fallback' : undefined}
+                    onLoad={(e) => {
+                      const imgEl = e.currentTarget;
+                      if (crossfadeOverlay && !crossfadeOverlay.fading && crossfadeOverlay.targetIdx === idx) {
+                        if (typeof imgEl.decode === 'function') {
+                          imgEl.decode().then(startCrossfadeOut).catch(startCrossfadeOut);
+                        } else {
+                          startCrossfadeOut();
+                        }
+                      }
+                    }}
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = logoImg;
@@ -323,6 +396,9 @@ const SwipeGalleryStage = ({
                       e.currentTarget.style.objectFit = 'contain';
                       e.currentTarget.style.padding = '28px';
                       e.currentTarget.style.boxSizing = 'border-box';
+                      if (crossfadeOverlay && !crossfadeOverlay.fading && crossfadeOverlay.targetIdx === idx) {
+                        startCrossfadeOut();
+                      }
                     }}
                     style={{
                       width: '100%',
@@ -372,8 +448,11 @@ const SwipeGalleryStage = ({
       {crossfadeOverlay && (
         <img
           src={crossfadeOverlay.src}
+          srcSet={crossfadeOverlay.srcSet}
+          sizes={crossfadeOverlay.srcSet ? sizes : undefined}
           alt=""
           aria-hidden="true"
+          decoding="sync"
           style={{
             position: 'absolute',
             inset: 0,

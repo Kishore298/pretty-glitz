@@ -34,6 +34,7 @@ import { formatProductName } from '../utils/formatHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 import AddressModal from '../components/AddressModal';
 import AddressCard from '../components/AddressCard';
+import ConfirmModal from '../components/ConfirmModal';
 
 const Account = () => {
   const { user, logout } = useContext(AuthContext);
@@ -55,6 +56,8 @@ const Account = () => {
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
+  const [addressToDelete, setAddressToDelete] = useState(null);
+  const [deletingAddress, setDeletingAddress] = useState(false);
 
   const fetchAddresses = useCallback(async () => {
     if (!user) return;
@@ -95,15 +98,23 @@ const Account = () => {
     }
   };
 
-  const handleDeleteAddress = async (addr) => {
-    if (!window.confirm('Are you sure you want to delete this address?')) return;
+  const handleDeleteAddress = (addr) => {
+    setAddressToDelete(addr);
+  };
+
+  const confirmDeleteAddress = async () => {
+    if (!addressToDelete?._id) return;
+    setDeletingAddress(true);
     try {
-      const res = await api.delete(`/customer/addresses/${addr._id}`);
+      const res = await api.delete(`/customer/addresses/${addressToDelete._id}`);
       if (res.data?.success) {
         setAddresses(res.data.addresses || []);
+        setAddressToDelete(null);
       }
     } catch (err) {
       console.error('Failed to delete address', err);
+    } finally {
+      setDeletingAddress(false);
     }
   };
 
@@ -1163,6 +1174,26 @@ const Account = () => {
         initialData={editingAddress}
         onSaved={handleAddressSaved}
         isCustomerLoggedIn={Boolean(user)}
+      />
+
+      {/* Delete Address Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(addressToDelete)}
+        onClose={() => {
+          if (!deletingAddress) setAddressToDelete(null);
+        }}
+        onConfirm={confirmDeleteAddress}
+        title="Delete Delivery Address?"
+        message="Are you sure you want to remove this saved address? You can always add it again later."
+        itemName={
+          addressToDelete
+            ? [addressToDelete.name, addressToDelete.city, addressToDelete.pincode].filter(Boolean).join(' • ')
+            : null
+        }
+        confirmText="Delete Address"
+        cancelText="Keep Address"
+        type="danger"
+        loading={deletingAddress}
       />
 
       <style>{`

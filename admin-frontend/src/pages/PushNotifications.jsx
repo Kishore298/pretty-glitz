@@ -14,6 +14,7 @@ import {
 import api from '../utils/api';
 import PageWrapper from '../components/PageWrapper';
 import PageHeader from '../components/PageHeader';
+import ConfirmModal from '../components/ConfirmModal';
 import toast from 'react-hot-toast';
 
 const PRESET_TEMPLATES = [
@@ -60,6 +61,7 @@ const PushNotifications = () => {
   const [imageUrl, setImageUrl] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [previewDevice, setPreviewDevice] = useState('mobile'); // 'mobile' | 'desktop'
+  const [zeroDevicesConfirmOpen, setZeroDevicesConfirmOpen] = useState(false);
 
   useEffect(() => {
     fetchStats();
@@ -108,14 +110,14 @@ const PushNotifications = () => {
         : stats.totalDevicesCount;
 
     if (recipientCount === 0) {
-      const proceed = window.confirm(
-        `There are currently 0 active ${
-          targetAudience === 'CUSTOMERS' ? 'customer' : targetAudience === 'ADMINS' ? 'admin' : ''
-        } devices registered. Would you like to proceed anyway?`
-      );
-      if (!proceed) return;
+      setZeroDevicesConfirmOpen(true);
+      return;
     }
 
+    await executeBroadcast();
+  };
+
+  const executeBroadcast = async () => {
     setIsSending(true);
     const toastId = toast.loading('Dispatching Firebase Push Broadcast...');
 
@@ -1152,6 +1154,25 @@ const PushNotifications = () => {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={zeroDevicesConfirmOpen}
+        onClose={() => {
+          if (!isSending) setZeroDevicesConfirmOpen(false);
+        }}
+        onConfirm={async () => {
+          setZeroDevicesConfirmOpen(false);
+          await executeBroadcast();
+        }}
+        title="No Active Devices Registered"
+        message={`There are currently 0 active ${
+          targetAudience === 'CUSTOMERS' ? 'customer' : targetAudience === 'ADMINS' ? 'admin' : 'target'
+        } devices registered. Would you like to proceed with this broadcast anyway?`}
+        confirmText="Send Anyway"
+        cancelText="Cancel"
+        type="warning"
+        loading={isSending}
+      />
     </PageWrapper>
   );
 };

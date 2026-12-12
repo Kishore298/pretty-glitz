@@ -5,20 +5,27 @@ const ProductCardSkeleton = () => {
   const { isDark } = useTheme();
 
   return (
-    <div
-      className="product-card-skeleton"
-      style={{
-        background: isDark ? 'var(--bg-secondary)' : '#FFFFFF',
-        border: '1px solid var(--border)',
-        borderRadius: 14,
-        padding: 7,
-        display: 'flex',
-        flexDirection: 'column',
-        height: 'auto',
-        boxSizing: 'border-box',
-        overflow: 'hidden',
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+      {/* Category line above card matching ProductCard */}
+      <div className="product-card-category-header">
+        <div className="skeleton" style={{ height: 9, width: '48%', borderRadius: 4 }} />
+      </div>
+
+      <div
+        className="product-card-skeleton"
+        style={{
+          background: isDark ? 'var(--bg-secondary)' : '#FFFFFF',
+          border: '1px solid var(--border)',
+          borderRadius: 14,
+          padding: 7,
+          display: 'flex',
+          flexDirection: 'column',
+          height: 'auto',
+          boxSizing: 'border-box',
+          overflow: 'hidden',
+          width: '100%',
+        }}
+      >
       {/* Square image placeholder */}
       <div
         style={{
@@ -35,12 +42,6 @@ const ProductCardSkeleton = () => {
 
       {/* Content lines matching ProductCard */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', flex: 1, padding: '2px 2px 0', width: '100%' }}>
-        {/* Category line */}
-        <div
-          className="skeleton"
-          style={{ height: 8, width: 45, marginBottom: 2, borderRadius: 4 }}
-        />
-
         {/* Title placeholder (compact) */}
         <div
           className="skeleton"
@@ -61,6 +62,7 @@ const ProductCardSkeleton = () => {
           <div className="skeleton" style={{ height: 16, width: 60, borderRadius: 4 }} />
           <div className="skeleton" style={{ height: 26, width: 68, borderRadius: 999 }} />
         </div>
+      </div>
       </div>
     </div>
   );
