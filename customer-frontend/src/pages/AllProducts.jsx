@@ -55,7 +55,7 @@ const CategoryAccordion = ({ category, products, subcategories }) => {
                             viewport={{ once: true }}
                             transition={{ delay: idx * 0.05 }}
                           >
-                            <ProductCard product={p} />
+                            <ProductCard product={p} showCategory={false} />
                           </motion.div>
                         ))}
                       </div>
@@ -72,7 +72,7 @@ const CategoryAccordion = ({ category, products, subcategories }) => {
                       viewport={{ once: true }}
                       transition={{ delay: idx * 0.05 }}
                     >
-                      <ProductCard product={p} />
+                      <ProductCard product={p} showCategory={false} />
                     </motion.div>
                   ))}
                   {products.length === 0 && <p style={{ color: 'var(--text-muted)', gridColumn: '1 / -1', padding: '40px 0', textAlign: 'center' }}>No products in this category yet.</p>}
@@ -174,7 +174,7 @@ const AllProducts = () => {
             <div style={{ height: 60, borderBottom: '1px solid var(--border)', marginBottom: 32 }} />
             <div className="product-grid-4">
               {Array.from({ length: 8 }).map((_, i) => (
-                <ProductCardSkeleton key={i} />
+                <ProductCardSkeleton key={i} showCategory={false} />
               ))}
             </div>
           </div>

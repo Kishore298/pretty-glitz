@@ -12,7 +12,7 @@ import { resolveStock } from '../utils/stockValidator';
 import ProductImageModal from './ProductImageModal';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
-const ProductCard = ({ product, showVariants = false }) => {
+const ProductCard = ({ product, showVariants = false, showCategory = true }) => {
   const { isDark } = useTheme();
   const [isHovered, setIsHovered] = useState(false);
   const [activeImgIndex, setActiveImgIndex] = useState(0);
@@ -123,14 +123,16 @@ const ProductCard = ({ product, showVariants = false }) => {
   return (
     <>
       <Link to={getProductUrl(product)} style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
-        <div className="product-card-category-header">
-          <span
-            className="product-card-category-heading"
-            style={{ color: isHovered ? 'var(--accent)' : undefined }}
-          >
-            {product.subcategoryId?.name || product.category}
-          </span>
-        </div>
+        {showCategory && (product.subcategoryId?.name || product.category) && (
+          <div className="product-card-category-header">
+            <span
+              className="product-card-category-heading"
+              style={{ color: isHovered ? 'var(--accent)' : undefined }}
+            >
+              {product.subcategoryId?.name || product.category}
+            </span>
+          </div>
+        )}
 
         <div
         className="product-card"

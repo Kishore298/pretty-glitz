@@ -4,7 +4,7 @@ import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronRight, ChevronDown, Filter, Sparkles, Check } from 'lucide-react';
+import { ChevronRight, ChevronDown, Filter, Check } from 'lucide-react';
 
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest Arrivals', shortLabel: '✨ Newest', icon: '✨' },
@@ -22,7 +22,6 @@ const CategoryPage = () => {
   // Normalize legacy category routes to Designer Glass Bangles
   const isLegacyBangles = /^(glass\s+bangles|bangles)$/i.test(categoryName || '');
   const normalizedCategory = isLegacyBangles ? 'Designer Glass Bangles' : categoryName;
-  const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(normalizedCategory || '');
 
   const [products, setProducts] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
@@ -394,7 +393,7 @@ const CategoryPage = () => {
         {loading ? (
           <div className="product-grid-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
+              <ProductCardSkeleton key={i} showCategory={false} />
             ))}
           </div>
         ) : displayedProducts.length === 0 ? (
@@ -423,7 +422,7 @@ const CategoryPage = () => {
               </button>
             )}
           </motion.div>
-        ) : !activeSubDoc && resolvedSubcategories.length > 0 && !isDesignerGlassBangles ? (
+        ) : !activeSubDoc && resolvedSubcategories.length > 0 ? (
           /* Main category view: grouped sections per subcategory + unassigned pieces */
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {resolvedSubcategories.map((sub, sIdx) => {
@@ -440,7 +439,6 @@ const CategoryPage = () => {
                       fontFamily: '"Cormorant Garamond", Georgia, serif', margin: 0,
                       display: 'flex', alignItems: 'center', gap: 8
                     }}>
-                      <Sparkles size={15} color="var(--accent)" />
                       {sub.name}
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
                         ({subProducts.length})
@@ -451,7 +449,7 @@ const CategoryPage = () => {
                     <AnimatePresence>
                       {subProducts.map((product, idx) => (
                         <motion.div key={product._id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ delay: idx * 0.04 }}>
-                          <ProductCard product={product} />
+                          <ProductCard product={product} showCategory={false} />
                         </motion.div>
                       ))}
                     </AnimatePresence>
@@ -484,7 +482,7 @@ const CategoryPage = () => {
                     <AnimatePresence>
                       {unassigned.map((product, idx) => (
                         <motion.div key={product._id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ delay: idx * 0.04 }}>
-                          <ProductCard product={product} />
+                          <ProductCard product={product} showCategory={false} />
                         </motion.div>
                       ))}
                     </AnimatePresence>
@@ -500,7 +498,7 @@ const CategoryPage = () => {
               <AnimatePresence>
                 {getSortedProducts(displayedProducts).map((product, idx) => (
                   <motion.div key={product._id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ delay: idx * 0.04 }}>
-                    <ProductCard product={product} />
+                    <ProductCard product={product} showCategory={false} />
                   </motion.div>
                 ))}
               </AnimatePresence>

@@ -44,7 +44,6 @@ const ProductDetail = () => {
   const relatedSentinelRef = useRef(null);
   const [productsByCategory, setProductsByCategory] = useState({});
   const [activeCategoryTab, setActiveCategoryTab] = useState('ALL');
-  const [discoveryVisibleLimit, setDiscoveryVisibleLimit] = useState(12);
   const discoverySentinelRef = useRef(null);
 
   // Variation States
@@ -79,7 +78,6 @@ const ProductDetail = () => {
     setSelectedPieceCount(null);
     setRelatedProducts([]);
     setRelatedVisibleCount(6);
-    setDiscoveryVisibleLimit(12);
     setProductsByCategory({});
     setActiveCategoryTab('ALL');
     setError('');
@@ -1089,10 +1087,96 @@ const ProductDetail = () => {
 
         {/* ── Cross-Category Discovery: More to Explore Across Collections ── */}
         {Object.keys(productsByCategory).length > 0 && (() => {
-          const fullDiscoveryList = activeCategoryTab === 'ALL'
-            ? Object.values(productsByCategory).flat()
-            : productsByCategory[activeCategoryTab] || [];
-          const displayedDiscoveryList = fullDiscoveryList.slice(0, discoveryVisibleLimit);
+          const categoryEntries = Object.entries(productsByCategory).filter(([, list]) => list && list.length > 0);
+          const totalDiscoveryCount = categoryEntries.reduce((acc, [, list]) => acc + list.length, 0);
+
+          // Helper to group a single category's products by subcategory when subcategories exist
+          const renderCategoryProducts = (catName, catProducts) => {
+            const subGroups = {};
+            const unassigned = [];
+            catProducts.forEach((p) => {
+              const subName = p.subcategoryId?.name?.trim();
+              if (subName) {
+                if (!subGroups[subName]) subGroups[subName] = [];
+                subGroups[subName].push(p);
+              } else {
+                unassigned.push(p);
+              }
+            });
+            const subEntries = Object.entries(subGroups);
+
+            if (activeCategoryTab !== 'ALL' && subEntries.length > 0) {
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+                  {subEntries.map(([subName, subProds]) => (
+                    <div key={subName}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                        <h3 style={{
+                          fontSize: 'clamp(1.15rem, 2.2vw, 1.45rem)', fontWeight: 700, color: 'var(--text)',
+                          fontFamily: '"Cormorant Garamond", Georgia, serif', margin: 0,
+                          display: 'flex', alignItems: 'center', gap: 8,
+                        }}>
+                          {subName}
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                            ({subProds.length})
+                          </span>
+                        </h3>
+                      </div>
+                      <div className="product-grid-4">
+                        {subProds.map((prod) => (
+                          <ProductCard key={prod._id} product={prod} showCategory={false} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {unassigned.length > 0 && (
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                        <h3 style={{
+                          fontSize: 'clamp(1.15rem, 2.2vw, 1.45rem)', fontWeight: 700, color: 'var(--text)',
+                          fontFamily: '"Cormorant Garamond", Georgia, serif', margin: 0,
+                          display: 'flex', alignItems: 'center', gap: 8,
+                        }}>
+                          {catName}
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                            ({unassigned.length})
+                          </span>
+                        </h3>
+                      </div>
+                      <div className="product-grid-4">
+                        {unassigned.map((prod) => (
+                          <ProductCard key={prod._id} product={prod} showCategory={false} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <div key={catName}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                  <h3 style={{
+                    fontSize: 'clamp(1.15rem, 2.2vw, 1.45rem)', fontWeight: 700, color: 'var(--text)',
+                    fontFamily: '"Cormorant Garamond", Georgia, serif', margin: 0,
+                    display: 'flex', alignItems: 'center', gap: 8,
+                  }}>
+                    {catName}
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      ({catProducts.length})
+                    </span>
+                  </h3>
+                </div>
+                <div className="product-grid-4">
+                  {catProducts.map((prod) => (
+                    <ProductCard key={prod._id} product={prod} showCategory={false} />
+                  ))}
+                </div>
+              </div>
+            );
+          };
+
           return (
             <div className="product-related-section" style={{ marginTop: 28, paddingTop: 24 }}>
               <div className="product-related-header" style={{ marginBottom: 14 }}>
@@ -1117,40 +1201,30 @@ const ProductDetail = () => {
               }}>
                 <button
                   type="button"
-                  onClick={() => { setActiveCategoryTab('ALL'); setDiscoveryVisibleLimit(12); }}
+                  onClick={() => setActiveCategoryTab('ALL')}
                   className={`category-tab-pill ${activeCategoryTab === 'ALL' ? 'active' : ''}`}
                 >
-                  ✨ All Collections ({Object.values(productsByCategory).reduce((acc, curr) => acc + curr.length, 0)})
+                  ✨ All Collections ({totalDiscoveryCount})
                 </button>
-                {Object.keys(productsByCategory).map(catName => (
+                {categoryEntries.map(([catName, catList]) => (
                   <button
                     key={catName}
                     type="button"
-                    onClick={() => { setActiveCategoryTab(catName); setDiscoveryVisibleLimit(12); }}
+                    onClick={() => setActiveCategoryTab(catName)}
                     className={`category-tab-pill ${activeCategoryTab === catName ? 'active' : ''}`}
                   >
-                    {catName} ({productsByCategory[catName].length})
+                    {catName} ({catList.length})
                   </button>
                 ))}
               </div>
 
-              {/* Products Grid for Selected Category Tab */}
-              <div className="product-grid-4">
-                {displayedDiscoveryList.map((prod) => (
-                  <ProductCard key={prod._id} product={prod} />
-                ))}
-              </div>
-
-              {fullDiscoveryList.length > discoveryVisibleLimit && (
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 22 }}>
-                  <button
-                    type="button"
-                    onClick={() => setDiscoveryVisibleLimit((prev) => prev + 12)}
-                    className="pg-show-more-btn"
-                  >
-                    Show More ({fullDiscoveryList.length - discoveryVisibleLimit})
-                  </button>
+              {/* Continuous Scroll Grouped Collections (Heading shown once per category/subcategory) */}
+              {activeCategoryTab === 'ALL' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+                  {categoryEntries.map(([catName, catProducts]) => renderCategoryProducts(catName, catProducts))}
                 </div>
+              ) : (
+                renderCategoryProducts(activeCategoryTab, productsByCategory[activeCategoryTab] || [])
               )}
             </div>
           );

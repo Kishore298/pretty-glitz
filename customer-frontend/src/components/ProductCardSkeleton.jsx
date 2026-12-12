@@ -1,15 +1,17 @@
 import React from 'react';
 import { useTheme } from '../context/ThemeContext';
 
-const ProductCardSkeleton = () => {
+const ProductCardSkeleton = ({ showCategory = true }) => {
   const { isDark } = useTheme();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
       {/* Category line above card matching ProductCard */}
-      <div className="product-card-category-header">
-        <div className="skeleton" style={{ height: 9, width: '48%', borderRadius: 4 }} />
-      </div>
+      {showCategory && (
+        <div className="product-card-category-header">
+          <div className="skeleton" style={{ height: 9, width: '48%', borderRadius: 4 }} />
+        </div>
+      )}
 
       <div
         className="product-card-skeleton"
