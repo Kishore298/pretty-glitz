@@ -204,7 +204,7 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
                       <span
                         style={{
                           fontSize: '0.75rem',
-                          fontWeight: 700,
+                          fontWeight: 400,
                           lineHeight: 1.24,
                           color: 'var(--text)',
                         }}
@@ -232,7 +232,7 @@ const ShippingReturnsAccordion = ({ isOpen, onToggle }) => {
                   gap: 7,
                   color: isDark ? '#F472B6' : '#C4386C',
                   fontSize: '0.79rem',
-                  fontWeight: 700,
+                  fontWeight: 400,
                   textAlign: 'center',
                 }}
               >

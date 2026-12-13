@@ -16,11 +16,12 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CartContext, resolveStock, isColorCompletelyOutOfStock } from '../context/CartContext';
+import { isSizeRowAvailable } from '../utils/stockValidator';
 import { useWishlist } from '../context/WishlistContext';
 import { useTheme } from '../context/ThemeContext';
 import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
 import { getProductUrl } from '../utils/urlHelper';
-import { formatProductName } from '../utils/formatHelper';
+import { formatProductName, formatPackagingLabel } from '../utils/formatHelper';
 import ProductDescriptionDisplay from './ProductDescriptionDisplay';
 import BangleSizeChartModal from './BangleSizeChartModal';
 import ProductImageModal from './ProductImageModal';
@@ -53,8 +54,14 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
     return (product?.colorVariants || []).filter((cVar) => !isColorCompletelyOutOfStock(cVar));
   }, [product?.colorVariants]);
 
+  const isKidsCategory = /kids/i.test(product?.category || '');
+  const isArtificialFlowers = /^artificial\s+flowers$/i.test((product?.category || '').trim());
+  const flowerSubName = (product?.subcategoryId?.name || product?.subcategory || '').trim();
+  const isFlowerNoSizeSubcategory = isArtificialFlowers && /^(center\s*clips?|jada\s*billa|kemp)$/i.test(flowerSubName);
+
   // Available Sizes for currently selected variant - or aggregated by default across in-stock variants
   const activeSizes = useMemo(() => {
+    if (isFlowerNoSizeSubcategory) return [];
     if (selectedColor && !isColorCompletelyOutOfStock(selectedColor) && selectedColor.sizes?.length > 0) {
       return sortSizesAscending(selectedColor.sizes);
     }
@@ -77,10 +84,11 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
       }
     }
     return sortSizesAscending(product.sizes || []);
-  }, [selectedColor, availableColorVariants, product.sizes]);
+  }, [isFlowerNoSizeSubcategory, selectedColor, availableColorVariants, product.sizes]);
 
   // Keep size initially unselected per user instruction
   const [selectedSize, setSelectedSize] = useState(null);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
 
   const [selectedPieceCount, setSelectedPieceCount] = useState(() => {
     if (product.pieceCounts?.length > 0) {
@@ -192,7 +200,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
       }
     }
     if (selectedSize && cVar?.sizes?.length > 0) {
-      const stillValid = cVar.sizes.find((s) => s.size === selectedSize && s.inStock !== false);
+      const stillValid = cVar.sizes.find((s) => s.size === selectedSize && isSizeRowAvailable(s));
       if (!stillValid) {
         setSelectedSize(null);
       }
@@ -269,7 +277,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
     }
     if (isOutOfStock) return;
     setError('');
-    addToCart(product, selectedSize, 1, selectedPieceCount?.count ?? null, resolvedPrice, selectedColor);
+    addToCart(product, selectedSize, selectedQuantity, selectedPieceCount?.count ?? null, resolvedPrice, selectedColor);
+    setSelectedQuantity(1);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
 
@@ -317,6 +326,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             imageWidth={1600}
             hasCornerButton
             showDotsBackground={false}
+            dotsBottom={4}
           >
             {/* Desktop Previous / Next Chevron Navigation Arrows */}
             {hasMultipleImages && (
@@ -498,20 +508,10 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                     color: 'var(--text-secondary)',
                     fontFamily: 'Outfit, sans-serif',
                     alignSelf: 'center',
+                    marginLeft: 4,
                   }}
                 >
-                  ({(() => {
-                    const qty = product.packagingQuantity && Number(product.packagingQuantity) > 0 ? Number(product.packagingQuantity) : 1;
-                    const unit = (product.packagingType || '').trim();
-                    const lower = unit.toLowerCase();
-                    if (lower === 'set') return `${qty} ${qty > 1 ? 'Sets' : 'Set'}`;
-                    if (lower === 'dozen') return `${qty} Dozen`;
-                    if (lower === 'pieces' || lower === 'piece') return `${qty} ${qty === 1 ? 'Piece' : 'Pieces'}`;
-                    if (lower === 'pair' || lower === 'pairs') return `${qty} ${qty === 1 ? 'Pair' : 'Pairs'}`;
-                    if (lower === 'pack' || lower === 'packs') return `${qty} ${qty === 1 ? 'Pack' : 'Packs'}`;
-                    if (lower === 'box' || lower === 'boxes') return `${qty} ${qty === 1 ? 'Box' : 'Boxes'}`;
-                    return `${qty} ${unit}`;
-                  })()})
+                  {`( ${formatPackagingLabel(product)} )`}
                 </span>
               )}
               {isOutOfStock && (
@@ -544,32 +544,36 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                   >
                     Select Size
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSizeChart(true)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      color: 'var(--accent, #C4386C)',
-                      textDecoration: 'underline',
-                      textUnderlineOffset: 3,
-                      padding: '2px 4px',
-                    }}
-                  >
-                    <Ruler size={13} /> Size Guide
-                  </button>
+                  {!isArtificialFlowers && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSizeChart(true)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        color: 'var(--accent, #C4386C)',
+                        textDecoration: 'underline',
+                        textUnderlineOffset: 3,
+                        padding: '2px 4px',
+                      }}
+                    >
+                      <Ruler size={13} /> Size Guide
+                    </button>
+                  )}
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {activeSizes.map((s, idx) => {
                     const isOutOfStock = s.inStock === false || (typeof s.stockCount === 'number' && s.stockCount <= 0);
                     const isSelected = selectedSize === s.size;
-                    const { sizeNumber, cmRange } = getBangleSizeParts(s.size);
+                    const { sizeNumber, cmRange } = isArtificialFlowers
+                      ? { sizeNumber: s.size, cmRange: '' }
+                      : getBangleSizeParts(s.size);
                     return (
                       <button
                         key={idx}
@@ -578,6 +582,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                         onClick={() => {
                           if (!isOutOfStock) {
                             setSelectedSize(s.size);
+                            setSelectedQuantity(1);
                             setError('');
                           }
                         }}
@@ -617,6 +622,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
               <ColorVariationSelector
                 colorVariants={availableColorVariants}
                 selectedColor={selectedColor}
+                selectedSize={selectedSize}
                 onSelectColor={handleSelectColor}
                 fallbackImage={product.images?.[0]?.url}
               />
@@ -696,16 +702,56 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                     </Link>
                   </div>
                 ) : (
-                  /* Add to Cart */
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    className="product-add-cart-btn"
-                    onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(196,56,108,0.4)'; }}
-                    onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 8px 30px rgba(196,56,108,0.3)'; }}
-                  >
-                    {addedFeedback ? <><Check size={18} /> Added to Cart</> : 'Add to Cart'}
-                  </button>
+                  /* Quantity Selector + Add to Cart */
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%' }}>
+                    <div className="product-cart-stepper" style={{ flexShrink: 0 }} aria-label="Select quantity">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedQuantity((q) => Math.max(1, q - 1))}
+                        disabled={selectedQuantity <= 1}
+                        className="product-cart-stepper-btn"
+                        aria-label="Decrease quantity"
+                        style={{
+                          opacity: selectedQuantity <= 1 ? 0.35 : 1,
+                          cursor: selectedQuantity <= 1 ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <Minus size={16} />
+                      </button>
+                      <span className="product-cart-stepper-qty">
+                        {selectedQuantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedQuantity((q) =>
+                            stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number'
+                              ? Math.min(stockInfo.availableStock, q + 1)
+                              : q + 1
+                          )
+                        }
+                        disabled={stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock}
+                        className="product-cart-stepper-btn"
+                        aria-label="Increase quantity"
+                        style={{
+                          opacity: stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? 0.35 : 1,
+                          cursor: stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? 'not-allowed' : 'pointer',
+                        }}
+                        title={stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? `Only ${stockInfo.availableStock} available` : 'Increase quantity'}
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddToCart}
+                      className="product-add-cart-btn is-inline-qty"
+                      onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(196,56,108,0.4)'; }}
+                      onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 8px 30px rgba(196,56,108,0.3)'; }}
+                    >
+                      {addedFeedback ? <><Check size={18} /> Added to Cart</> : 'Add to Cart'}
+                    </button>
+                  </div>
                 )}
               </div>
             ) : (
@@ -811,6 +857,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
       <BangleSizeChartModal
         isOpen={showSizeChart}
         onClose={() => setShowSizeChart(false)}
+        hideSizeChart={isKidsCategory}
       />
 
       {/* Enlarged Product Image Modal with Swipe */}

@@ -53,14 +53,21 @@ const formatSupportDisplayNumber = (raw) => {
 };
 
 /**
+ * Returns the standard admin-support contact notice clarifying that Cloud API replies are unmonitored.
+ */
+const getSupportNote = () => {
+  const supportNum = formatSupportDisplayNumber(
+    process.env.BUSINESS_WHATSAPP_NUMBER || getAdminWhatsAppNumber()
+  );
+  return `Note: Replies to this automated alert are not monitored. For any queries, kindly message our admin WhatsApp at ${supportNum}.`;
+};
+
+/**
  * Appends standard admin-support contact notice to customer-facing WhatsApp messages,
  * clarifying that Cloud API replies are unmonitored.
  */
 const appendSupportInfo = (messageText) => {
-  const supportNum = formatSupportDisplayNumber(
-    process.env.BUSINESS_WHATSAPP_NUMBER || getAdminWhatsAppNumber()
-  );
-  const supportLine = `ℹ️ _Replies to this automated alert are not monitored. For any queries, kindly message our admin WhatsApp at ${supportNum}._`;
+  const supportLine = getSupportNote();
   if (!messageText || typeof messageText !== 'string') return supportLine;
   if (messageText.includes('kindly message') || messageText.includes('For support, contact:')) {
     return messageText;
@@ -374,30 +381,22 @@ const sendWhatsAppOtp = async (mobile, otp) => {
 
 /**
  * 2. Customer Order Confirmation Message (after verified payment)
- * Uses Meta Template (`WHATSAPP_ORDER_CONFIRM_TEMPLATE_NAME`) if configured.
+ * Expected Meta Template (`WHATSAPP_ORDER_CONFIRM_TEMPLATE_NAME`, e.g. `prettyglitz_order_confirmation`)
+ * Header (optional): PDF Invoice Document (`WHATSAPP_ORDER_CONFIRM_HAS_DOCUMENT_HEADER`)
+ * Body variables:
+ *   {{1}} Customer Name
+ *   {{2}} Order ID (e.g. PG-2026-0012)
+ *   {{3}} Payment Ref (e.g. pay_UAicUC24EGo1jA)
+ * Support notice appears in the body before "Thank you for shopping with PrettyGlitz!"
+ * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendOrderConfirmation = async (order) => {
   if (!order || !order.customer?.mobile) {
     throw new Error('Order customer mobile is missing');
   }
 
-  const itemsList = (order.items || [])
-    .map((item) => {
-      const details = [];
-      if (item.colorName) details.push(item.colorName);
-      if (item.size) details.push(`Size ${item.size}`);
-      const detailStr = details.length > 0 ? ` (${details.join(', ')})` : '';
-      return `• ${item.name}${detailStr} × ${item.quantity} — *₹${item.price * item.quantity}*`;
-    })
-    .join('\n');
-
-  const compactItems = (order.items || [])
-    .map((item) => `${item.name}${item.size ? ` (${item.size})` : ''} × ${item.quantity}`)
-    .join(', ')
-    .slice(0, 300);
-
   const templateName = (process.env.WHATSAPP_ORDER_CONFIRM_TEMPLATE_NAME || '').trim();
-  const hasButton = process.env.WHATSAPP_ORDER_CONFIRM_HAS_BUTTON === 'true';
+  const hasButton = process.env.WHATSAPP_ORDER_CONFIRM_HAS_BUTTON !== 'false';
   const confirmLang = (
     process.env.WHATSAPP_ORDER_CONFIRM_TEMPLATE_LANGUAGE ||
     process.env.WHATSAPP_TEMPLATE_LANGUAGE ||
@@ -422,45 +421,31 @@ const sendOrderConfirmation = async (order) => {
     }
   }
 
+  const customerName = order.customer?.name || 'Customer';
+  const paymentRef = order.paymentGatewayPaymentId || 'Paid Online';
+  const lowerOrderId = String(order.orderId || '').toLowerCase();
+
   const template = templateName
     ? buildTemplatePayload(
         templateName,
-        [
-          order.customer?.name || 'Customer',
-          order.orderId,
-          `₹${order.totalAmount}`,
-          compactItems || 'Handcrafted Jewellery',
-          order.paymentGatewayPaymentId || 'Paid Online',
-        ],
+        [customerName, order.orderId, paymentRef],
         {
           languageCode: confirmLang,
           ...(headerDocument ? { headerDocument } : {}),
-          ...(hasButton ? { urlButtonParam: String(order.orderId || '').toLowerCase() } : {}),
+          ...(hasButton ? { urlButtonParam: lowerOrderId } : {}),
         }
       )
     : null;
 
   const appBase = (process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
-  const addressLine = [
-    order.customer?.address,
-    order.customer?.city,
-    order.customer?.pincode,
-  ]
-    .filter(Boolean)
-    .join(', ');
 
   const text =
-    `✨ *Order Confirmed — PrettyGlitz*\n\n` +
-    `Hi *${order.customer?.name || 'Customer'}*,\n` +
-    `Thank you for your payment! Your handcrafted pieces are now confirmed.\n\n` +
+    `Hi *${customerName}*, Your order is confirmed and we are preparing your order for dispatch.\n\n` +
     `• *Order ID:* #${order.orderId}\n` +
-    `• *Total Paid:* ₹${order.totalAmount}\n` +
     `${order.paymentGatewayPaymentId ? `• *Payment Ref:* ${order.paymentGatewayPaymentId}\n` : ''}` +
-    `\n💎 *Items*\n` +
-    `${itemsList || '• Handcrafted Jewellery'}\n\n` +
-    `📍 *Delivery To*\n` +
-    `${addressLine || 'Saved Delivery Address'}\n\n` +
-    `🔗 *Track Order:* ${appBase}/order/${String(order.orderId || '').toLowerCase()}`;
+    `\n${getSupportNote()}\n\n` +
+    `Thank you for shopping with PrettyGlitz!\n\n` +
+    `🔗 *View Details:* ${appBase}/order/${lowerOrderId}`;
 
   return await dispatchWhatsApp({
     to: order.customer.mobile,
@@ -473,13 +458,11 @@ const sendOrderConfirmation = async (order) => {
  * 3. Admin New Paid Order Template Alert (sent FROM Cloud API number TO Admin WhatsApp number)
  * Expected Meta Template (`WHATSAPP_ADMIN_ORDER_TEMPLATE_NAME`, e.g. `prettyglitz_admin_new_order`)
  * Body variables:
- *   {{1}} Order ID
+ *   {{1}} Order ID (e.g. PG-2026-0012)
  *   {{2}} Customer Name
  *   {{3}} Customer Mobile (+91...)
- *   {{4}} Amount & Status
- *   {{5}} Ordered Items Summary
- *   {{6}} Delivery Address
- * Optional Dynamic URL button ({{1}}): lowercase orderId (`pg-2026-0001`)
+ *   {{4}} Compact Total & Item Count (e.g. ₹1299 (2 items))
+ * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendAdminNewOrderAlert = async (order) => {
   const adminMobile = getAdminWhatsAppNumber();
@@ -490,31 +473,16 @@ const sendAdminNewOrderAlert = async (order) => {
     throw new Error('Order payload is required for admin WhatsApp alert.');
   }
 
-  const compactItems = (order.items || [])
-    .map((item) => {
-      const attrs = [item.colorName, item.size ? `Sz ${item.size}` : null, item.pieceCount ? `${item.pieceCount}pcs` : null]
-        .filter(Boolean)
-        .join(', ');
-      return `${item.name}${attrs ? ` (${attrs})` : ''} × ${item.quantity}`;
-    })
-    .join('; ')
-    .slice(0, 500);
-
-  const deliveryAddr = [
-    order.customer?.address,
-    order.customer?.city,
-    order.customer?.pincode,
-  ]
-    .filter(Boolean)
-    .join(', ');
-
+  const totalQty = (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
+  const customerName = order.customer?.name || 'Customer';
   const cleanCustMobile = `+91 ${String(order.customer?.mobile || '').replace(/\D/g, '').slice(-10)}`;
-  const paymentSummary = `₹${order.totalAmount} (${order.paymentStatus === 'PAID' ? 'Paid Online' : order.paymentStatus || 'Paid'})`;
+  const compactTotal = `₹${order.totalAmount} (${totalQty} ${totalQty === 1 ? 'item' : 'items'})`;
+  const lowerOrderId = String(order.orderId || '').toLowerCase();
 
   const adminTemplateName = (
     process.env.WHATSAPP_ADMIN_ORDER_TEMPLATE_NAME || 'prettyglitz_admin_new_order'
   ).trim();
-  const hasButton = process.env.WHATSAPP_ADMIN_ORDER_HAS_BUTTON === 'true';
+  const hasButton = process.env.WHATSAPP_ADMIN_ORDER_HAS_BUTTON !== 'false';
   const adminLang = (
     process.env.WHATSAPP_ADMIN_ORDER_TEMPLATE_LANGUAGE ||
     process.env.WHATSAPP_TEMPLATE_LANGUAGE ||
@@ -524,30 +492,21 @@ const sendAdminNewOrderAlert = async (order) => {
   const template = adminTemplateName
     ? buildTemplatePayload(
         adminTemplateName,
-        [
-          order.orderId,
-          order.customer?.name || 'Customer',
-          cleanCustMobile,
-          paymentSummary,
-          compactItems || 'Jewellery Order',
-          deliveryAddr || 'See Admin Panel',
-        ],
+        [order.orderId, customerName, cleanCustMobile, compactTotal],
         {
           languageCode: adminLang,
-          ...(hasButton ? { urlButtonParam: String(order.orderId || '').toLowerCase() } : {}),
+          ...(hasButton ? { urlButtonParam: lowerOrderId } : {}),
         }
       )
     : null;
 
+  const adminBase = (process.env.ADMIN_APP_URL || process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
   const fallbackText =
     `🛍️ *New Paid Order Received*\n\n` +
     `• *Order ID:* #${order.orderId}\n` +
-    `• *Customer:* ${order.customer?.name || 'Customer'}\n` +
-    `• *Phone:* ${cleanCustMobile}\n` +
-    `• *Amount:* ${paymentSummary}\n` +
-    `• *Items:* ${compactItems}\n` +
-    `• *Address:* ${deliveryAddr}` +
-    `${order.customer?.notes ? `\n• *Note:* ${order.customer.notes}` : ''}`;
+    `• *Customer:* ${customerName} (${cleanCustMobile})\n` +
+    `• *Amount:* ${compactTotal}\n\n` +
+    `🔗 *View Details:* ${adminBase}/orders/${lowerOrderId}`;
 
   return await dispatchWhatsApp({
     to: adminMobile,
@@ -559,7 +518,13 @@ const sendAdminNewOrderAlert = async (order) => {
 
 /**
  * 4. Order Status Update Message (Customer)
- * Supports optional Meta template (`WHATSAPP_ORDER_STATUS_TEMPLATE_NAME`) outside 24h window.
+ * Expected Meta Template (`WHATSAPP_ORDER_STATUS_TEMPLATE_NAME`, e.g. `order_status_update`)
+ * Body variables:
+ *   {{1}} Customer Name
+ *   {{2}} Order ID
+ *   {{3}} Compact Status Summary (e.g. Confirmed / Dispatched via ST Courier (TRK123))
+ * Support notice appears in the body before "Thank you for shopping with PrettyGlitz!"
+ * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
   if (!order || !order.customer?.mobile) {
@@ -572,28 +537,24 @@ const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
 
   const readableStatusMap = {
     CONFIRMED: 'Confirmed',
-    PROCESSING: 'Crafting in Atelier',
+    PROCESSING: 'Processing',
     DISPATCHED: 'Dispatched',
-    DELIVERED: 'Delivered',
     CANCELLED: 'Cancelled',
   };
   const readableStatus = readableStatusMap[status] || status;
 
-  let statusDescription = `Your order status is now ${readableStatus}.`;
-  if (status === 'CONFIRMED') {
-    statusDescription = 'Your order is confirmed and our artisans are preparing your handcrafted pieces.';
-  } else if (status === 'PROCESSING') {
-    statusDescription = 'Your jewellery is currently being handcrafted, polished, and gift-packed in our atelier.';
-  } else if (status === 'DISPATCHED') {
-    statusDescription = `Your parcel is on its way via ${courier}!${trackingId ? ` Tracking ID: ${trackingId}.` : ''}`;
-  } else if (status === 'DELIVERED') {
-    statusDescription = 'Your parcel has been delivered! Thank you for choosing PrettyGlitz.';
-  } else if (status === 'CANCELLED') {
-    statusDescription = 'Your order has been cancelled. Reach out to our support team for any help.';
+  let compactStatus = readableStatus;
+  if (status === 'DISPATCHED') {
+    compactStatus = trackingId
+      ? `Dispatched via ${courier} (${trackingId})`
+      : `Dispatched via ${courier}`;
   }
 
+  const customerName = order.customer?.name || 'Customer';
+  const lowerOrderId = String(order.orderId || '').toLowerCase();
+
   const statusTemplateName = (process.env.WHATSAPP_ORDER_STATUS_TEMPLATE_NAME || '').trim();
-  const hasButton = process.env.WHATSAPP_ORDER_STATUS_HAS_BUTTON === 'true';
+  const hasButton = process.env.WHATSAPP_ORDER_STATUS_HAS_BUTTON !== 'false';
   const statusLang = (
     process.env.WHATSAPP_ORDER_STATUS_TEMPLATE_LANGUAGE ||
     process.env.WHATSAPP_TEMPLATE_LANGUAGE ||
@@ -602,29 +563,22 @@ const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
   const template = statusTemplateName
     ? buildTemplatePayload(
         statusTemplateName,
-        [
-          order.customer?.name || 'Customer',
-          statusDescription,
-          order.orderId,
-          readableStatus,
-          trackingId ? `${courier} • ${trackingId}` : 'Updating shortly',
-        ],
+        [customerName, order.orderId, compactStatus],
         {
           languageCode: statusLang,
-          ...(hasButton ? { urlButtonParam: String(order.orderId || '').toLowerCase() } : {}),
+          ...(hasButton ? { urlButtonParam: lowerOrderId } : {}),
         }
       )
     : null;
 
   const trackBase = (process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
   const text =
-    `📦 *Order Update — PrettyGlitz*\n\n` +
-    `Hi *${order.customer?.name || 'Customer'}*,\n\n` +
+    `Hi *${customerName}*, there is an update on your order.\n\n` +
     `• *Order ID:* #${order.orderId}\n` +
-    `• *Status:* ${readableStatus}\n` +
-    `${trackingId ? `• *Courier:* ${courier} (${trackingId})\n` : ''}` +
-    `\n${statusDescription}\n\n` +
-    `🔗 *View Order:* ${trackBase}/order/${String(order.orderId || '').toLowerCase()}`;
+    `• *Status:* ${compactStatus}\n\n` +
+    `${getSupportNote()}\n\n` +
+    `Thank you for shopping with PrettyGlitz!\n\n` +
+    `🔗 *View Details:* ${trackBase}/order/${lowerOrderId}`;
 
   return await dispatchWhatsApp({
     to: order.customer.mobile,

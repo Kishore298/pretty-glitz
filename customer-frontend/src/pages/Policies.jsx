@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Truck,
@@ -49,7 +49,6 @@ const TAB_CONFIG = [
 const Policies = () => {
   const { isDark } = useTheme();
   const location = useLocation();
-  const navigate = useNavigate();
 
   // Determine active tab from URL path
   const currentPath = location.pathname.toLowerCase();
@@ -64,29 +63,44 @@ const Policies = () => {
     activeTabId = 'shipping';
   }
 
-  // Scroll to top when tab changes
+  // Scroll to top when active policy changes
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
   }, [activeTabId]);
 
-  const handleTabClick = (tab) => {
-    navigate(tab.path);
-  };
+  const activePolicyLabel = TAB_CONFIG.find((t) => t.id === activeTabId)?.label || 'Shipping Policy';
 
   return (
     <div
+      className="policies-page"
       style={{
-        minHeight: '85vh',
         background: isDark ? 'var(--bg-primary, #0c0a10)' : 'var(--bg-primary, #FDFBF7)',
         color: 'var(--text)',
-        paddingBottom: 80,
+        paddingBottom: 0,
       }}
     >
+      {/* Breadcrumb Bar aligned identically with all other pages */}
+      <div className="section-padding" style={{ maxWidth: 1280, margin: '0 auto' }}>
+        <div className="breadcrumb">
+          <Link to="/">Home</Link>
+          <ChevronRight size={11} className="separator" />
+          <span>Policies &amp; Customer Care</span>
+          <ChevronRight size={11} className="separator" />
+          <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+            {activePolicyLabel}
+          </span>
+        </div>
+      </div>
+
       {/* Hero Header */}
       <section
         style={{
           position: 'relative',
-          padding: '60px 20px 40px',
+          padding: '22px 20px 26px',
           textAlign: 'center',
           background: isDark
             ? 'linear-gradient(180deg, rgba(196,56,108,0.12) 0%, rgba(12,10,16,0) 100%)'
@@ -95,41 +109,19 @@ const Policies = () => {
         }}
       >
         <div style={{ maxWidth: 900, margin: '0 auto' }}>
-          {/* Breadcrumb */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: '0.82rem',
-              color: 'var(--text-secondary, #888)',
-              marginBottom: 14,
-            }}
-          >
-            <Link to="/" style={{ color: 'inherit', textDecoration: 'none' }}>
-              Home
-            </Link>
-            <ChevronRight size={13} />
-            <span>Policies & Customer Care</span>
-            <ChevronRight size={13} />
-            <span style={{ color: 'var(--accent, #C4386C)', fontWeight: 600 }}>
-              {TAB_CONFIG.find((t) => t.id === activeTabId)?.label}
-            </span>
-          </div>
-
           <h1
             style={{
               fontFamily: 'Cormorant Garamond, Georgia, serif',
-              fontSize: 'clamp(2rem, 4vw, 2.85rem)',
+              fontSize: 'clamp(1.85rem, 4vw, 2.65rem)',
               fontWeight: 700,
-              margin: '0 0 10px',
+              margin: '0 0 8px',
               letterSpacing: '-0.01em',
               background: 'linear-gradient(90deg, #C4386C, #8A2BE2, #C9A84C)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
             }}
           >
-            PrettyGlitz Policies & Care
+            PrettyGlitz Policies &amp; Care
           </h1>
           <p
             style={{
@@ -137,64 +129,16 @@ const Policies = () => {
               color: isDark ? 'rgba(255,255,255,0.7)' : '#665C52',
               maxWidth: 600,
               margin: '0 auto',
-              lineHeight: 1.6,
+              lineHeight: 1.55,
             }}
           >
             Clear, transparent commitments to protect your shopping experience with our handcrafted jewellery.
           </p>
-
-          {/* Policy Navigation Tabs */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-              gap: 10,
-              marginTop: 32,
-            }}
-          >
-            {TAB_CONFIG.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = tab.id === activeTabId;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => handleTabClick(tab)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '10px 18px',
-                    borderRadius: 999,
-                    fontSize: '0.88rem',
-                    fontWeight: isActive ? 700 : 500,
-                    cursor: 'pointer',
-                    transition: 'all 0.25s ease',
-                    border: isActive
-                      ? '1.5px solid var(--accent, #C4386C)'
-                      : isDark
-                      ? '1px solid rgba(255,255,255,0.12)'
-                      : '1px solid rgba(0,0,0,0.1)',
-                    background: isActive
-                      ? 'var(--accent, #C4386C)'
-                      : isDark
-                      ? 'rgba(255,255,255,0.04)'
-                      : 'rgba(255,255,255,0.85)',
-                    color: isActive ? '#FFFFFF' : 'var(--text)',
-                    boxShadow: isActive ? '0 4px 14px rgba(196,56,108,0.32)' : 'none',
-                  }}
-                >
-                  <Icon size={16} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
 
       {/* Main Content Area */}
-      <main style={{ maxWidth: 880, margin: '40px auto 0', padding: '0 20px' }}>
+      <main style={{ maxWidth: 880, margin: '24px auto 0', padding: '0 20px 16px' }}>
         {/* ── 1. SHIPPING POLICY ── */}
         {activeTabId === 'shipping' && (
           <motion.div

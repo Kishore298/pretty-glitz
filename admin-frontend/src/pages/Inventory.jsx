@@ -186,6 +186,8 @@ const Inventory = () => {
         tier: updatedVariants.tier,
         colorVariants: updatedVariants.colorVariants,
         sizes: updatedVariants.sizes,
+        inStockCount: updatedVariants.inStockCount,
+        inStock: updatedVariants.inStock,
       });
 
       toast.success(`Stock levels saved for ${product.name}!`);

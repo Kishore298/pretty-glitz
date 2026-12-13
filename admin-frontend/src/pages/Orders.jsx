@@ -11,7 +11,6 @@ import {
   Clock,
   CheckCircle,
   Truck,
-  PackageCheck,
   XCircle,
   Copy,
   ExternalLink,
@@ -67,14 +66,6 @@ const STATUS_CONFIG = {
     bg: 'rgba(139, 92, 246, 0.12)',
     border: 'rgba(139, 92, 246, 0.35)',
     icon: Truck,
-  },
-  DELIVERED: {
-    label: 'Delivered',
-    badge: 'Delivered',
-    color: '#10B981',
-    bg: 'rgba(16, 185, 129, 0.12)',
-    border: 'rgba(16, 185, 129, 0.35)',
-    icon: PackageCheck,
   },
   CANCELLED: {
     label: 'Cancelled',
@@ -1070,7 +1061,6 @@ const Orders = () => {
                           { value: 'CONFIRMED', label: 'Confirmed' },
                           { value: 'PROCESSING', label: 'Processing' },
                           { value: 'DISPATCHED', label: 'Dispatched' },
-                          { value: 'DELIVERED', label: 'Delivered' },
                           { value: 'CANCELLED', label: 'Cancelled' },
                           ...(selectedOrder.status === 'PENDING_WHATSAPP'
                             ? [{ value: 'PENDING_WHATSAPP', label: 'Awaiting Confirmation (Legacy)' }]

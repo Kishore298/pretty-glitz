@@ -92,7 +92,6 @@ const getOrders = async (req, res) => {
       CONFIRMED: 0,
       PROCESSING: 0,
       DISPATCHED: 0,
-      DELIVERED: 0,
       CANCELLED: 0,
     };
     statusCountsAgg.forEach((s) => {
@@ -358,7 +357,6 @@ const updateOrderStatus = async (req, res) => {
       'CONFIRMED',
       'PROCESSING',
       'DISPATCHED',
-      'DELIVERED',
       'CANCELLED',
     ];
     if (status && !validStatuses.includes(status)) {
@@ -379,7 +377,6 @@ const updateOrderStatus = async (req, res) => {
       if (status === 'CONFIRMED') order.confirmedAt = now;
       if (status === 'PROCESSING') order.processingAt = now;
       if (status === 'DISPATCHED') order.dispatchedAt = now;
-      if (status === 'DELIVERED') order.deliveredAt = now;
       if (status === 'CANCELLED') {
         order.cancelledAt = now;
         try {
@@ -452,9 +449,6 @@ const updateOrderStatus = async (req, res) => {
         } else if (order.status === 'PROCESSING') {
           pushTitle = `⏳ Order #${order.orderId} Processing`;
           pushBody = 'Our atelier is assembling and packing your handcrafted pieces.';
-        } else if (order.status === 'DELIVERED') {
-          pushTitle = `🎉 Order #${order.orderId} Delivered!`;
-          pushBody = 'Your parcel has been delivered. Enjoy your gorgeous PrettyGlitz collection!';
         } else if (order.status === 'CANCELLED') {
           pushTitle = `Order #${order.orderId} Cancelled`;
           pushBody = 'Your order has been cancelled. Reach out if you have any questions.';
@@ -487,16 +481,30 @@ const updateOrderStatus = async (req, res) => {
 
       if (order.userId) {
         // Customer in-app notification
+        let notifTitle = `Order #${order.orderId} Update`;
         let notifMsg = `Your order #${order.orderId} status has been updated to ${order.status}.`;
-        if (order.status === 'DISPATCHED' && order.trackingId) {
-          notifMsg = `Your order #${order.orderId} has been dispatched via ${order.courierPartner || 'ST Courier'}. Tracking ID: ${order.trackingId}`;
+        if (order.status === 'CONFIRMED') {
+          notifTitle = `Order #${order.orderId} Confirmed`;
+          notifMsg = `Your order #${order.orderId} is confirmed and being prepared with care.`;
+        } else if (order.status === 'PROCESSING') {
+          notifTitle = `Order #${order.orderId} Processing`;
+          notifMsg = `Our artisans are carefully assembling and packing your order #${order.orderId}.`;
+        } else if (order.status === 'DISPATCHED') {
+          notifTitle = `Order #${order.orderId} Dispatched`;
+          notifMsg = `Your order #${order.orderId} has been dispatched via ${order.courierPartner || 'ST Courier'}${
+            order.trackingId ? `. Tracking ID: ${order.trackingId}` : ''
+          }.`;
+        } else if (order.status === 'CANCELLED') {
+          notifTitle = `Order #${order.orderId} Cancelled`;
+          notifMsg = `Your order #${order.orderId} has been cancelled. Reach out if you have any questions.`;
         }
         await Notification.create({
           userId: order.userId,
           forRole: 'customer',
           type: 'ORDER_UPDATE',
-          title: `Order #${order.orderId} ${order.status}`,
+          title: notifTitle,
           message: notifMsg,
+          orderId: order.orderId,
           data: {
             orderId: order.orderId,
             status: order.status,
@@ -507,18 +515,29 @@ const updateOrderStatus = async (req, res) => {
         }).catch(() => {});
       }
 
-      // Dispatch WhatsApp Order Status Update (with support info)
-      if (status && order.customer?.mobile) {
+      // Dispatch WhatsApp Order Confirmation / Status Update (for Confirmed, Dispatched, or tracking updates)
+      const shouldSendWhatsApp = Boolean(
+        order.customer?.mobile &&
+        (status || (trackingId !== undefined && trackingId.trim() && order.status === 'DISPATCHED'))
+      );
+      if (shouldSendWhatsApp) {
         try {
-          const waRes = await whatsappService.sendOrderStatusUpdate(order, status, {
-            courierPartner: order.courierPartner,
-            trackingId: order.trackingId,
-          });
+          let waRes;
+          let sentType = `STATUS_${order.status}`;
+          if (status === 'CONFIRMED' && !order.whatsappSentAt) {
+            waRes = await whatsappService.sendOrderConfirmation(order);
+            sentType = 'ORDER_CONFIRMATION';
+          } else {
+            waRes = await whatsappService.sendOrderStatusUpdate(order, status || order.status, {
+              courierPartner: order.courierPartner,
+              trackingId: order.trackingId,
+            });
+          }
           order.whatsappSentAt = new Date();
           order.whatsappSendCount = (order.whatsappSendCount || 0) + 1;
           order.whatsappDeliveryStatus = waRes.simulated ? 'SIMULATED' : 'SENT';
           order.whatsappLastMessageId = waRes.messageId || null;
-          order.whatsappLastSentType = `STATUS_${status}`;
+          order.whatsappLastSentType = sentType;
           await order.save();
         } catch (waErr) {
           console.warn('[Orders] Automatic WhatsApp status update warning:', waErr.message);

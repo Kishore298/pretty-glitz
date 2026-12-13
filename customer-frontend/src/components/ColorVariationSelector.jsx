@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import { ChevronDown, Check } from 'lucide-react';
 import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
 import { useTheme } from '../context/ThemeContext';
-import { isColorCompletelyOutOfStock } from '../utils/stockValidator';
+import { isColorCompletelyOutOfStock, isSizeRowAvailable } from '../utils/stockValidator';
 
 /**
  * ColorVariationSelector
@@ -15,6 +15,7 @@ import { isColorCompletelyOutOfStock } from '../utils/stockValidator';
 const ColorVariationSelector = ({
   colorVariants = [],
   selectedColor = null,
+  selectedSize = null,
   onSelectColor,
   fallbackImage = null,
 }) => {
@@ -372,10 +373,16 @@ const ColorVariationSelector = ({
             );
 
             const thumbImg = cVar.images?.[0]?.url || fallbackImage;
-            const isOutOfStock =
-              Array.isArray(cVar.sizes) && cVar.sizes.length > 0
-                ? cVar.sizes.every((s) => s.inStock === false)
-                : cVar.inStock === false;
+            const isOutOfStock = isColorCompletelyOutOfStock(cVar);
+            const isSelectedSizeUnavailable = Boolean(
+              !isSelected &&
+              selectedColor &&
+              selectedSize &&
+              Array.isArray(cVar.sizes) &&
+              cVar.sizes.length > 0 &&
+              !cVar.sizes.some((s) => s.size === selectedSize && isSizeRowAvailable(s))
+            );
+            const isFaded = isOutOfStock || isSelectedSizeUnavailable;
 
             // Gentle staggered reveal only for extra rows when expanded
             const isExtraRowItem = isExpanded && idx >= columnsPerRow;
@@ -392,8 +399,8 @@ const ColorVariationSelector = ({
                 onFocus={() => prefetchHeroImage(thumbImg)}
                 onTouchStart={() => prefetchHeroImage(thumbImg)}
                 onClick={() => onSelectColor && onSelectColor(cVar)}
-                title={`${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : ''}`}
-                aria-label={`Select colour ${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : ''}`}
+                title={`${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : isSelectedSizeUnavailable ? ` (Size ${selectedSize} unavailable)` : ''}`}
+                aria-label={`Select colour ${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : isSelectedSizeUnavailable ? ` (Size ${selectedSize} unavailable)` : ''}`}
                 aria-pressed={isSelected}
                 style={{
                   position: 'relative',
@@ -419,7 +426,7 @@ const ColorVariationSelector = ({
                   cursor: 'pointer',
                   transition: 'border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease',
                   userSelect: 'none',
-                  opacity: isOutOfStock ? 0.5 : 1,
+                  opacity: isFaded ? (isOutOfStock ? 0.5 : 0.45) : 1,
                   width: isExpanded ? '100%' : cardWidth,
                   minWidth: isExpanded ? 0 : cardWidth,
                   flex: isExpanded ? 'unset' : '0 0 auto',

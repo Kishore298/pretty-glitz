@@ -103,6 +103,6 @@ export const ALL_BANGLE_COLORS = BANGLE_COLOR_FAMILIES.flatMap((f) =>
   f.colors.map((c) => ({ ...c, family: f.family }))
 );
 
-export const STANDARD_BANGLE_SIZES = ['2.2', '2.4', '2.6', '2.8', '2.10', '2.12'];
+export const STANDARD_BANGLE_SIZES = ['2.2', '2.4', '2.6', '2.8', '2.10'];
 export const DEFAULT_ACTIVE_SIZES = ['2.4', '2.6', '2.8'];
 

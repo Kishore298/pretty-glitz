@@ -71,8 +71,13 @@ export const CartProvider = ({ children }) => {
     return (colorVariantId && colorVariantId !== 'NOCOLOR') ? `${p}::${s}::${pc}::${colorVariantId}` : `${p}::${s}::${pc}`;
   };
 
-  const toProductId = (product) =>
-    typeof product === 'object' ? product?._id : product;
+  const toProductId = (product) => {
+    const raw = typeof product === 'object' ? product?._id : product;
+    if (typeof raw === 'string' && raw.includes('::')) {
+      return raw.split('::')[0];
+    }
+    return raw;
+  };
 
   // ── addToCart ─────────────────────────────────────────────────────────────────
 
@@ -213,8 +218,11 @@ export const CartProvider = ({ children }) => {
 
     setCartItems(prev => prev.filter(i => i.variantKey !== variantKey));
 
-    // Track analytics removal (does not decrement lifetime additions)
-    trackProductEvent(toProductId(productId), 'CART_REMOVE', 1, { size, pieceCount });
+    // Track analytics removal with clean ObjectId (does not decrement lifetime additions)
+    const cleanProdId = toProductId(itemToRemove?.product) || toProductId(productId);
+    if (cleanProdId) {
+      trackProductEvent(cleanProdId, 'CART_REMOVE', 1, { size, pieceCount });
+    }
 
     const token = localStorage.getItem('customerToken');
     if (token) {
@@ -223,6 +231,36 @@ export const CartProvider = ({ children }) => {
       } catch (err) {
         console.error('[cart] removeFromCart server error:', err);
       }
+    }
+  }, [showToast]);
+
+  const removeMultipleFromCart = useCallback(async (variantKeys = []) => {
+    const cleanKeys = [...new Set((variantKeys || []).filter(Boolean))];
+    if (cleanKeys.length === 0) return;
+
+    const keySet = new Set(cleanKeys);
+    const removedItems = cartItemsRef.current.filter(i => keySet.has(i.variantKey));
+    setCartItems(prev => prev.filter(i => !keySet.has(i.variantKey)));
+
+    showToast({
+      title: 'Out of Stock Items Removed',
+      message: `Removed ${removedItems.length || cleanKeys.length} unavailable item${(removedItems.length || cleanKeys.length) === 1 ? '' : 's'} from your bag.`,
+      type: 'removal',
+      showViewCart: false,
+    });
+
+    removedItems.forEach((item) => {
+      const cleanPid = toProductId(item.product);
+      if (cleanPid) {
+        trackProductEvent(cleanPid, 'CART_REMOVE', 1, { size: item.size, pieceCount: item.pieceCount });
+      }
+    });
+
+    const token = localStorage.getItem('customerToken');
+    if (token) {
+      await Promise.allSettled(
+        cleanKeys.map((k) => api.delete(`/cart/items/${encodeURIComponent(k)}`))
+      );
     }
   }, [showToast]);
 
@@ -239,7 +277,10 @@ export const CartProvider = ({ children }) => {
 
     const currentItem = cartItemsRef.current.find(i => i.variantKey === targetKey);
     if (currentItem) {
-      const stockInfo = resolveStock(currentItem.product, currentItem.size, currentItem.colorVariantId);
+      const stockInfo = resolveStock(currentItem.product, currentItem.size, {
+        _id: currentItem.colorVariantId,
+        colorName: currentItem.colorName,
+      });
       const toastImg = currentItem?.colorVariantImage || (currentItem?.product?.images?.[0]?.url || currentItem?.product?.image);
 
       if (!stockInfo.isAvailable) {
@@ -269,7 +310,10 @@ export const CartProvider = ({ children }) => {
       const item = prev.find(i => i.variantKey === targetKey);
       if (!item) return prev;
 
-      const stockInfo = resolveStock(item.product, item.size, item.colorVariantId);
+      const stockInfo = resolveStock(item.product, item.size, {
+        _id: item.colorVariantId,
+        colorName: item.colorName,
+      });
       let safeQty = quantity;
 
       if (!stockInfo.isAvailable) {
@@ -452,6 +496,7 @@ export const CartProvider = ({ children }) => {
         productId: toProductId(item.product),
         size: item.size,
         colorVariantId: item.colorVariantId,
+        colorName: item.colorName,
         sizeVariantId: item.sizeVariantId,
         quantity: item.quantity,
       }));
@@ -501,7 +546,7 @@ export const CartProvider = ({ children }) => {
   const cartContextValue = useMemo(
     () => ({
       cartItems,
-      addToCart, updateQuantity, removeFromCart, clearCart,
+      addToCart, updateQuantity, removeFromCart, removeMultipleFromCart, clearCart,
       isInCart, getCartItemQuantity,
       getCartTotal, getCartCount,
       syncWithServer, loadServerCart, clearLocalSync,
@@ -510,7 +555,7 @@ export const CartProvider = ({ children }) => {
     }),
     [
       cartItems,
-      addToCart, updateQuantity, removeFromCart, clearCart,
+      addToCart, updateQuantity, removeFromCart, removeMultipleFromCart, clearCart,
       isInCart, getCartItemQuantity,
       getCartTotal, getCartCount,
       syncWithServer, loadServerCart, clearLocalSync,
@@ -538,7 +583,11 @@ function _mapServerItems(serverItems) {
   return (serverItems || [])
     .filter(item => item && item.product && typeof item.product === 'object' && item.product._id)
     .map(item => {
-      const cVar = item.product?.colorVariants?.find(cv => cv._id?.toString() === item.colorVariantId?.toString());
+      const cVar = item.product?.colorVariants?.find(
+        (cv) =>
+          (item.colorVariantId && cv._id?.toString() === item.colorVariantId?.toString()) ||
+          (item.colorName && (cv.colorName || '').trim().toLowerCase() === item.colorName.trim().toLowerCase())
+      );
       const colorVariantImage = cVar?.images?.[0]?.url || item.colorVariantImage || null;
       return {
         product:        item.product,

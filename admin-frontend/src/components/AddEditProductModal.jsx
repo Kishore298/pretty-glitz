@@ -44,6 +44,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
     isOffer: isOfferPreset,
     isActive: true,
     inStock: true,
+    inStockCount: null,
     sizes: [],
     colorVariants: [],
     images: [],
@@ -76,6 +77,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
           isOffer: isOfferPreset,
           isActive: true,
           inStock: true,
+          inStockCount: null,
           sizes: [],
           colorVariants: [],
           images: [],
@@ -532,7 +534,16 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                           'Subcategory / Type *',
                           <AdminDropdown
                             value={formData.subcategoryId || ''}
-                            onChange={(val) => setFormData((prev) => ({ ...prev, subcategoryId: val }))}
+                            onChange={(val) => {
+                              const pickedSub = subcategories.find((s) => String(s._id) === String(val));
+                              const isFlowerCat = /^artificial\s+flowers$/i.test((formData.category || '').trim());
+                              const allowsSizes = /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSub?.name || '').trim());
+                              setFormData((prev) => ({
+                                ...prev,
+                                subcategoryId: val,
+                                ...(isFlowerCat && !allowsSizes ? { sizes: [] } : {}),
+                              }));
+                            }}
                             placeholder="-- Choose Subcategory (Required) --"
                             options={[
                               { value: '', label: '-- Choose Subcategory (Required) --' },
@@ -656,107 +667,184 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                 />
               )}
 
-              {/* TIER 2: Size-Wise Stock Toggles for Other Bangles (Wedding, Antique, Valaikaappu) */}
-              {!/^(designer\s+)?glass\s+bangles$/i.test(formData.category || '') &&
-                (formData.category || '').toLowerCase().includes('bangle') && (
-                  <div style={{ ...sectionStyle, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              {/* TIER 2: Size-Wise Stock Toggles (Other Bangles, Kids Bangles, & Artificial Flowers: Strings / Center Clip String) */}
+              {(() => {
+                const catTrimmed = (formData.category || '').trim();
+                const isGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(catTrimmed);
+                const isOtherBangles = !isGlassBangles && catTrimmed.toLowerCase().includes('bangle');
+                const isKidsCollection = /kids/i.test(catTrimmed);
+                const isArtificialFlowers = /^artificial\s+flowers$/i.test(catTrimmed);
+                const selectedSub = subcategories.find((s) => String(s._id) === String(formData.subcategoryId || ''));
+                const isFlowerSizeSub =
+                  isArtificialFlowers && /^(strings?|center\s*clip\s*strings?)$/i.test((selectedSub?.name || '').trim());
+                const showSizeInventory = isOtherBangles || isKidsCollection || isFlowerSizeSub;
+                const FLOWER_LENGTH_PRESETS = ['8 inch', '12 inch', '16 inch', '24 inch', '32 inch'];
+
+                if (showSizeInventory) {
+                  return (
+                    <div style={{ ...sectionStyle, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                        <div>
+                          <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
+                            2. Size-Wise Inventory & Stock Toggles
+                          </span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            {isFlowerSizeSub
+                              ? `Add length options (e.g. 8 inch, 12 inch, 16 inch) and stock availability for ${selectedSub?.name || 'this item'}.`
+                              : isKidsCollection
+                              ? 'Manage custom kids bangle sizes and individual stock availability.'
+                              : `Manage sizes and individual stock availability for ${formData.category}.`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddSize}
+                          className="btn-primary"
+                          style={{ padding: '6px 14px', fontSize: '0.78rem', gap: 6 }}
+                        >
+                          <Plus size={14} /> Add Size
+                        </button>
+                      </div>
+
+                      {isFlowerSizeSub && (
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginRight: 2 }}>Quick Add:</span>
+                          {FLOWER_LENGTH_PRESETS.map((preset) => {
+                            const exists = (formData.sizes || []).some(
+                              (s) => (s.size || '').trim().toLowerCase() === preset.toLowerCase()
+                            );
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                disabled={exists}
+                                onClick={() =>
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    sizes: [
+                                      ...(prev.sizes || []),
+                                      { size: preset, order: (prev.sizes || []).length, inStock: true, stockCount: 15 },
+                                    ],
+                                  }))
+                                }
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 999,
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  cursor: exists ? 'default' : 'pointer',
+                                  background: exists ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.05)',
+                                  color: exists ? '#10B981' : 'var(--text-secondary)',
+                                  border: exists ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--card-border)',
+                                }}
+                              >
+                                {exists ? `✓ ${preset}` : `+ ${preset}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))', gap: 10 }}>
+                        {(formData.sizes || []).map((sizeObj, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              background: 'rgba(255, 255, 255, 0.03)',
+                              borderRadius: 10,
+                              padding: '8px 12px',
+                              border: '1px solid var(--card-border)',
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={sizeObj.size}
+                              onChange={(e) => handleSizeChange(idx, 'size', e.target.value)}
+                              placeholder={isFlowerSizeSub ? 'e.g. 12 inch' : isKidsCollection ? 'e.g. 1.6' : 'e.g. 2.4'}
+                              className="admin-input"
+                              style={{ width: isFlowerSizeSub ? 96 : 70, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                            />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
+                              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Qty:</span>
+                              <input
+                                type="number"
+                                min="0"
+                                value={sizeObj.stockCount !== undefined ? sizeObj.stockCount : 15}
+                                onChange={(e) => handleSizeChange(idx, 'stockCount', e.target.value)}
+                                className="admin-input"
+                                style={{ width: 60, padding: '4px 6px', height: 32, fontSize: '0.82rem' }}
+                              />
+                            </div>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: '0.75rem', color: sizeObj.inStock ? '#10B981' : '#EF4444' }}>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(sizeObj.inStock)}
+                                onChange={(e) => handleSizeChange(idx, 'inStock', e.target.checked)}
+                              />
+                              <span>{sizeObj.inStock ? 'In' : 'Out'}</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSize(idx)}
+                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+                              title="Remove size"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (!isGlassBangles) {
+                  return (
+                    <div style={{ ...sectionStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, padding: '16px 20px' }}>
                       <div>
                         <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
-                          2. Size-Wise Inventory & Stock Toggles
+                          2. Product Stock Availability
                         </span>
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          Manage sizes and individual stock availability for {formData.category}.
+                          {isArtificialFlowers && !formData.subcategoryId
+                            ? 'Select Strings or Center Clip String subcategory above if this piece requires inch sizes.'
+                            : 'Toggle availability and optionally set stock count for this piece.'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleAddSize}
-                        className="btn-primary"
-                        style={{ padding: '6px 14px', fontSize: '0.78rem', gap: 6 }}
-                      >
-                        <Plus size={14} /> Add Size
-                      </button>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
-                      {(formData.sizes || []).map((sizeObj, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            background: 'rgba(255, 255, 255, 0.03)',
-                            borderRadius: 10,
-                            padding: '8px 12px',
-                            border: '1px solid var(--card-border)',
-                          }}
-                        >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Stock Qty:</span>
                           <input
-                            type="text"
-                            value={sizeObj.size}
-                            onChange={(e) => handleSizeChange(idx, 'size', e.target.value)}
-                            placeholder="Size (e.g. 2.4)"
+                            type="number"
+                            min="0"
+                            name="inStockCount"
+                            value={formData.inStockCount ?? ''}
+                            onChange={handleChange}
+                            placeholder="Optional"
                             className="admin-input"
-                            style={{ width: 65, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                            style={{ width: 84, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
                           />
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
-                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Qty:</span>
-                            <input
-                              type="number"
-                              min="0"
-                              value={sizeObj.stockCount !== undefined ? sizeObj.stockCount : 15}
-                              onChange={(e) => handleSizeChange(idx, 'stockCount', e.target.value)}
-                              className="admin-input"
-                              style={{ width: 60, padding: '4px 6px', height: 32, fontSize: '0.82rem' }}
-                            />
-                          </div>
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: '0.75rem', color: sizeObj.inStock ? '#10B981' : '#EF4444' }}>
-                            <input
-                              type="checkbox"
-                              checked={Boolean(sizeObj.inStock)}
-                              onChange={(e) => handleSizeChange(idx, 'inStock', e.target.checked)}
-                            />
-                            <span>{sizeObj.inStock ? 'In' : 'Out'}</span>
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSize(idx)}
-                            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
-                            title="Remove size"
-                          >
-                            <Trash2 size={13} />
-                          </button>
                         </div>
-                      ))}
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600, color: formData.inStock ? '#10B981' : '#EF4444' }}>
+                          <input
+                            type="checkbox"
+                            name="inStock"
+                            checked={Boolean(formData.inStock)}
+                            onChange={handleChange}
+                            style={{ width: 18, height: 18, cursor: 'pointer' }}
+                          />
+                          <span>{formData.inStock ? 'In Stock (Available)' : 'Out of Stock'}</span>
+                        </label>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                }
 
-              {/* TIER 3: Product-Wise Stock Toggle for Other Collections */}
-              {!(formData.category || '').toLowerCase().includes('bangle') && (
-                <div style={{ ...sectionStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px' }}>
-                  <div>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
-                      2. Product Stock Availability
-                    </span>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      Toggle whether this piece is currently in stock and orderable by customers.
-                    </span>
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600, color: formData.inStock ? '#10B981' : '#EF4444' }}>
-                    <input
-                      type="checkbox"
-                      name="inStock"
-                      checked={Boolean(formData.inStock)}
-                      onChange={handleChange}
-                      style={{ width: 18, height: 18, cursor: 'pointer' }}
-                    />
-                    <span>{formData.inStock ? 'In Stock (Available)' : 'Out of Stock'}</span>
-                  </label>
-                </div>
-              )}
+                return null;
+              })()}
 
               {/* Product Gallery Images */}
               <div style={sectionStyle}>

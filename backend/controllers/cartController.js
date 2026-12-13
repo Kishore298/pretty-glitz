@@ -38,7 +38,10 @@ const resolvePrice = (product, pieceCount) => {
 const isSizeAvailable = (s) =>
   Boolean(s) && s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0);
 
-const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVariantId = null, size = null) => {
+const POPULATE_PRODUCT_FIELDS =
+  'name price originalPrice images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants';
+
+const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVariantId = null, size = null, colorName = null) => {
   if (!product || product.isActive === false || product.inStock === false) {
     return { ok: false, reason: 'Product is not available.' };
   }
@@ -52,7 +55,14 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
     if (colorVariantId) {
       colorVar = (product.colorVariants.id && product.colorVariants.id(colorVariantId)) ||
                  product.colorVariants.find((c) => c._id?.toString() === colorVariantId.toString());
-    } else {
+    }
+    if (!colorVar && colorName) {
+      const targetColor = String(colorName).trim().toLowerCase();
+      colorVar = product.colorVariants.find(
+        (c) => (c.colorName || '').trim().toLowerCase() === targetColor
+      );
+    }
+    if (!colorVar && !colorVariantId && !colorName) {
       const def = product.colorVariants.find((c) => c.isDefault);
       const hasDefStock = def && def.inStock !== false && (!def.sizes?.length || def.sizes.some(isSizeAvailable));
       colorVar = hasDefStock
@@ -72,7 +82,8 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
     if (sizeVariantId) {
       sizeVar = (colorVar.sizes.id && colorVar.sizes.id(sizeVariantId)) ||
                 colorVar.sizes.find((s) => s._id?.toString() === sizeVariantId.toString());
-    } else if (size) {
+    }
+    if (!sizeVar && size) {
       sizeVar = colorVar.sizes.find((s) => s.size === size);
     }
 
@@ -209,7 +220,7 @@ const getCart = async (req, res) => {
   try {
     const cart = await Cart.findOne({ userId: req.user.userId }).populate(
       'items.product',
-      'name price originalPrice images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants'
+      POPULATE_PRODUCT_FIELDS
     );
     const safeCart = cart ? await sanitizePopulatedCart(cart) : { userId: req.user.userId, items: [] };
     return res.status(200).json({ cart: safeCart });
@@ -235,7 +246,7 @@ const addItem = async (req, res) => {
     if (!productId) return res.status(400).json({ message: 'productId is required.' });
 
     const product = await Product.findById(productId);
-    const check = validateStock(product, quantity, colorVariantId, sizeVariantId, size);
+    const check = validateStock(product, quantity, colorVariantId, sizeVariantId, size, colorName);
     if (!check.ok) return res.status(400).json({ message: check.reason });
 
     const effectiveColorId = check.colorVariantId || colorVariantId;
@@ -324,7 +335,7 @@ const updateItem = async (req, res) => {
 
     const item = cartDoc.items.find((i) => i.variantKey === variantKey);
     const product = await Product.findById(item.product);
-    const check = validateStock(product, quantity, item.colorVariantId, item.sizeVariantId, item.size);
+    const check = validateStock(product, quantity, item.colorVariantId, item.sizeVariantId, item.size, item.colorName);
     if (!check.ok) return res.status(400).json({ message: check.reason });
 
     const finalQty = check.availableStock != null
@@ -353,7 +364,7 @@ const removeItem = async (req, res) => {
       { userId: req.user.userId },
       { $pull: { items: { variantKey } } },
       { returnDocument: 'after' }
-    ).populate('items.product', 'name price images inStock category');
+    ).populate('items.product', POPULATE_PRODUCT_FIELDS);
     return res.status(200).json({ cart: updated ? await sanitizePopulatedCart(updated) : { items: [] } });
   } catch (err) {
     console.error('[cart] removeItem error:', err);
@@ -406,6 +417,31 @@ const mergeCart = async (req, res) => {
       userCart = new Cart({ userId, items: [] });
     }
 
+    // Heal any pre-existing server cart rows whose variant subdoc IDs changed after product edits
+    for (const existingItem of userCart.items) {
+      if (!existingItem?.product || !existingItem.colorName) continue;
+      const liveProd = await Product.findById(existingItem.product).session(session);
+      if (liveProd && Array.isArray(liveProd.colorVariants) && liveProd.colorVariants.length > 0) {
+        const matchedColor =
+          liveProd.colorVariants.find((c) => existingItem.colorVariantId && c._id?.toString() === existingItem.colorVariantId.toString()) ||
+          liveProd.colorVariants.find((c) => (c.colorName || '').trim().toLowerCase() === existingItem.colorName.trim().toLowerCase());
+        if (matchedColor) {
+          existingItem.colorVariantId = matchedColor._id;
+          existingItem.colorName = matchedColor.colorName;
+          if (existingItem.size && Array.isArray(matchedColor.sizes)) {
+            const matchedSize = matchedColor.sizes.find((s) => s.size === existingItem.size);
+            if (matchedSize) existingItem.sizeVariantId = matchedSize._id;
+          }
+          existingItem.variantKey = buildVariantKey(
+            liveProd._id,
+            existingItem.size || null,
+            existingItem.pieceCount ?? null,
+            matchedColor._id
+          );
+        }
+      }
+    }
+
     const skipped = [];
 
     for (const gItem of guestItems) {
@@ -418,7 +454,7 @@ const mergeCart = async (req, res) => {
       const sizeVariantId = gItem.sizeVariantId || null;
 
       const product = await Product.findById(productId).session(session);
-      const check = validateStock(product, gItem.quantity || 1, colorVariantId, sizeVariantId, size);
+      const check = validateStock(product, gItem.quantity || 1, colorVariantId, sizeVariantId, size, gItem.colorName);
       if (!check.ok) { skipped.push({ productId, reason: check.reason }); continue; }
 
       const effectiveColorId = check.colorVariantId || colorVariantId;
@@ -458,7 +494,7 @@ const mergeCart = async (req, res) => {
     await userCart.save({ session });
 
     const populated = await Cart.findById(userCart._id)
-      .populate('items.product', 'name price images inStock category subcategoryId colorVariants')
+      .populate('items.product', POPULATE_PRODUCT_FIELDS)
       .session(session);
 
     const responsePayload = {
@@ -553,7 +589,8 @@ const validateCartStock = async (req, res) => {
         item.quantity || 1,
         item.colorVariantId,
         item.sizeVariantId,
-        item.size
+        item.size,
+        item.colorName
       );
 
       if (!check.ok) {

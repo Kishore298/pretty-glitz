@@ -1281,13 +1281,13 @@ const Checkout = () => {
 
               <button
                 type="submit" form="checkout-form"
-                disabled={submitting || verifyingPayment || shippingInfo.loading || shippingInfo.valid === false}
+                disabled={submitting || verifyingPayment}
                 style={{
                   width: '100%', padding: '13px 18px',
                   background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
                   color: 'white', border: 'none', borderRadius: 10,
                   fontSize: '0.86rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em',
-                  cursor: submitting || verifyingPayment || shippingInfo.loading || shippingInfo.valid === false ? 'not-allowed' : 'pointer',
+                  cursor: submitting || verifyingPayment ? 'not-allowed' : 'pointer',
                   opacity: submitting || verifyingPayment || shippingInfo.loading || shippingInfo.valid === false ? 0.68 : 1,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'transform 0.2s, box-shadow 0.2s',
                   boxShadow: '0 8px 24px rgba(196, 56, 108, 0.34)',

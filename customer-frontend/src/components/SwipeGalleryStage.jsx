@@ -24,6 +24,7 @@ const SwipeGalleryStage = ({
   borderRadius = 0,
   hasCornerButton = false,
   showDotsBackground = false,
+  dotsBottom = 12,
   className = '',
   style = {},
   children,
@@ -487,7 +488,7 @@ const SwipeGalleryStage = ({
             onClick={(e) => e.stopPropagation()}
             style={{
               position: 'absolute',
-              bottom: 12,
+              bottom: dotsBottom,
               left: '50%',
               transform: 'translateX(-50%)',
               display: 'flex',

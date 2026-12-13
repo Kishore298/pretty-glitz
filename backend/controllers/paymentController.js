@@ -82,7 +82,6 @@ const createPaymentOrder = async (req, res) => {
       return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
     }
 
-    // Validate pincode via India Post API & determine authoritative shipping fee
     const shippingInfo = await lookupPincodeAndShipping(customer.pincode);
     if (!shippingInfo.valid) {
       return res.status(400).json({ message: shippingInfo.message || 'Please enter a valid serviceable 6-digit PIN code.' });
@@ -182,7 +181,10 @@ const createPaymentOrder = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('[Payment] createPaymentOrder error:', err.message);
+    const gatewayDetail = err.razorpayError
+      ? ` (status=${err.statusCode || 'unknown'}, code=${err.razorpayError.code || 'UNKNOWN'}, reason=${err.razorpayError.reason || 'NA'})`
+      : '';
+    console.error(`[Payment] createPaymentOrder error: ${err.message}${gatewayDetail}`);
     return res.status(400).json({ message: err.message || 'Unable to initialize payment session.' });
   }
 };

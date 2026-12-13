@@ -4,17 +4,22 @@ import { X, Ruler, Sparkles } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
 const BANGLE_SIZES = [
-  { size: '2.2', inches: '2.125" (2-2/16)', mm: '54.0 mm', circ: '6.67" (16.9 cm)', fit: 'Extra Small' },
-  { size: '2.4', inches: '2.250" (2-4/16)', mm: '57.2 mm', circ: '7.06" (17.9 cm)', fit: 'Small' },
-  { size: '2.6', inches: '2.375" (2-6/16)', mm: '60.3 mm', circ: '7.45" (18.9 cm)', fit: 'Medium (Most Popular)' },
-  { size: '2.8', inches: '2.500" (2-8/16)', mm: '63.5 mm', circ: '7.85" (19.9 cm)', fit: 'Large' },
-  { size: '2.10', inches: '2.625" (2-10/16)', mm: '66.7 mm', circ: '8.24" (20.9 cm)', fit: 'Extra Large' },
+  { size: '2.2', cm: '5.4 to 5.6 cm', inches: '2.125" (2-2/16)', circ: '17.0 – 17.6 cm', fit: 'Extra Small' },
+  { size: '2.4', cm: '5.7 to 6.0 cm', inches: '2.250" (2-4/16)', circ: '17.9 – 18.8 cm', fit: 'Small' },
+  { size: '2.6', cm: '6.1 to 6.3 cm', inches: '2.375" (2-6/16)', circ: '19.2 – 19.8 cm', fit: 'Medium (Most Popular)' },
+  { size: '2.8', cm: '6.4 to 6.6 cm', inches: '2.500" (2-8/16)', circ: '20.1 – 20.7 cm', fit: 'Large' },
+  { size: '2.10', cm: '6.7 to 6.8 cm', inches: '2.625" (2-10/16)', circ: '21.0 – 21.4 cm', fit: 'Extra Large' },
 ];
 
 // Set custom reference measurement image URL here when available
 const BANGLE_MEASUREMENT_IMAGE_URL = null;
 
-const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_MEASUREMENT_IMAGE_URL }) => {
+const BangleSizeChartModal = ({
+  isOpen,
+  onClose,
+  measurementImageUrl = BANGLE_MEASUREMENT_IMAGE_URL,
+  hideSizeChart = false,
+}) => {
   const { isDark } = useTheme();
 
   // Close on Escape key
@@ -100,10 +105,12 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
                     lineHeight: 1.2,
                   }}
                 >
-                  Bangle Size Guide & Sizing Chart
+                  {hideSizeChart ? 'Kids Bangle Measurement Guide' : 'Bangle Size Guide & Sizing Chart'}
                 </h2>
                 <p style={{ margin: '6px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                  Accurate dimensions to find your perfect, comfortable bangle fit.
+                  {hideSizeChart
+                    ? 'How to measure your child’s bangle inner diameter or wrist circumference at home.'
+                    : 'Accurate dimensions to find your perfect, comfortable bangle fit.'}
                 </p>
               </div>
 
@@ -132,55 +139,57 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
               </button>
             </div>
 
-            {/* Sizing Chart Table */}
-            <div
-              style={{
-                overflowX: 'auto',
-                borderRadius: 14,
-                border: `1px solid var(--border)`,
-                marginBottom: 22,
-                background: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(26, 17, 24, 0.015)',
-              }}
-            >
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
-                <thead>
-                  <tr style={{ background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(196, 56, 108, 0.06)', borderBottom: '1px solid var(--border)' }}>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--accent, #C4386C)', whiteSpace: 'nowrap' }}>Size</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Inner Diameter</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Diameter (mm)</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Hand Circumference</th>
-                    <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Recommended Fit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {BANGLE_SIZES.map((row, idx) => (
-                    <tr
-                      key={row.size}
-                      style={{
-                        borderBottom: idx < BANGLE_SIZES.length - 1 ? '1px solid var(--border)' : 'none',
-                        background: idx % 2 === 1 ? (isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(0, 0, 0, 0.015)') : 'transparent',
-                      }}
-                    >
-                      <td style={{ padding: '10px 14px', fontWeight: 800, color: 'var(--accent-gold, #C9A84C)', fontSize: '0.9rem' }}>
-                        {row.size}
-                      </td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text)', whiteSpace: 'nowrap' }}>{row.inches}</td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text)', fontWeight: 600, whiteSpace: 'nowrap' }}>{row.mm}</td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{row.circ}</td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                        {row.fit.includes('Popular') ? (
-                          <span style={{ color: 'var(--accent, #C4386C)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Sparkles size={12} /> {row.fit}
-                          </span>
-                        ) : (
-                          row.fit
-                        )}
-                      </td>
+            {/* Sizing Chart Table (hidden for Kids Collections bangles) */}
+            {!hideSizeChart && (
+              <div
+                style={{
+                  overflowX: 'auto',
+                  borderRadius: 14,
+                  border: `1px solid var(--border)`,
+                  marginBottom: 22,
+                  background: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(26, 17, 24, 0.015)',
+                }}
+              >
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
+                  <thead>
+                    <tr style={{ background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(196, 56, 108, 0.06)', borderBottom: '1px solid var(--border)' }}>
+                      <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--accent, #C4386C)', whiteSpace: 'nowrap' }}>Size</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Inner Diameter (cm)</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Inner Diameter (in)</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Hand Circumference</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>Recommended Fit</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {BANGLE_SIZES.map((row, idx) => (
+                      <tr
+                        key={row.size}
+                        style={{
+                          borderBottom: idx < BANGLE_SIZES.length - 1 ? '1px solid var(--border)' : 'none',
+                          background: idx % 2 === 1 ? (isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(0, 0, 0, 0.015)') : 'transparent',
+                        }}
+                      >
+                        <td style={{ padding: '10px 14px', fontWeight: 800, color: 'var(--accent-gold, #C9A84C)', fontSize: '0.9rem' }}>
+                          {row.size}
+                        </td>
+                        <td style={{ padding: '10px 14px', color: 'var(--text)', fontWeight: 600, whiteSpace: 'nowrap' }}>{row.cm}</td>
+                        <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{row.inches}</td>
+                        <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{row.circ}</td>
+                        <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                          {row.fit.includes('Popular') ? (
+                            <span style={{ color: 'var(--accent, #C4386C)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Sparkles size={12} /> {row.fit}
+                            </span>
+                          ) : (
+                            row.fit
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {/* Visual Measurement Illustration Guide */}
             <div
@@ -271,7 +280,7 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
                       <line x1="110" y1="65" x2="110" y2="71" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.2" />
                       <line x1="146" y1="64" x2="146" y2="72" stroke={isDark ? '#E4DEE6' : '#4A3D49'} strokeWidth="1.4" />
                       <text x="110" y="109" textAnchor="middle" fill={isDark ? '#F5F0F5' : '#1A1118'} fontSize="11" fontWeight="700" fontFamily="Outfit, sans-serif">
-                        Inner Diameter (mm / in)
+                        Inner Diameter (cm / in)
                       </text>
                     </svg>
                     <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
@@ -358,7 +367,7 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
                     <strong style={{ fontSize: '0.85rem', color: 'var(--text)' }}>Method 1: Existing Bangle</strong>
                   </div>
                   <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                    Take any bangle that fits you comfortably. Measure straight across the <strong>inner diameter</strong> in millimetres using a ruler. Match that measurement to our chart.
+                    Take any bangle that fits comfortably. Measure straight across the <strong>inner diameter</strong> in centimetres (cm) using a ruler. {hideSizeChart ? 'Select the matching size option available on the product.' : 'Match that measurement to our chart.'}
                   </p>
                 </div>
 
@@ -376,7 +385,7 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
                     <strong style={{ fontSize: '0.85rem', color: 'var(--text)' }}>Method 2: Hand Knuckles</strong>
                   </div>
                   <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                    Bring your thumb and pinky finger together as if sliding on a bangle. Wrap a measuring tape tightly around the widest part (knuckles). Check the circumference column.
+                    Bring thumb and pinky finger together as if sliding on a bangle. Wrap a measuring tape tightly around the widest part (knuckles). {hideSizeChart ? 'Use this circumference with the listed kids’ bangle sizes.' : 'Check the circumference column.'}
                   </p>
                 </div>
               </div>
@@ -396,7 +405,7 @@ const BangleSizeChartModal = ({ isOpen, onClose, measurementImageUrl = BANGLE_ME
             >
               <Sparkles size={18} style={{ color: 'var(--accent-gold, #C9A84C)', flexShrink: 0, marginTop: 2 }} />
               <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text)', lineHeight: 1.5 }}>
-                <strong>PrettyGlitz Styling Tip:</strong> If your measurement falls between two sizes, or if you are purchasing rigid, stone-studded bridal bangles with zero flexibility, we recommend <strong>sizing up</strong> (e.g. choose 2.6 instead of 2.4) for smooth sliding over knuckles.
+                <strong>PrettyGlitz Styling Tip:</strong> If the measurement falls between two sizes, or if you are purchasing rigid, stone-studded bangles with zero flexibility, we recommend <strong>sizing up</strong>{hideSizeChart ? ' to the next available size' : ' (e.g. choose 2.6 instead of 2.4)'} for smooth sliding over knuckles.
               </p>
             </div>
 

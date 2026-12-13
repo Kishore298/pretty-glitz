@@ -35,10 +35,15 @@ const extractUserId = (req) => {
 // Records a wishlist or cart event with server-side rolling deduplication
 const trackEvent = async (req, res) => {
   try {
-    const { productId, eventType, sessionId, quantity = 1, metadata = {} } = req.body;
+    const { productId: rawProductId, eventType, sessionId, quantity = 1, metadata = {} } = req.body;
 
-    if (!productId) {
+    if (!rawProductId) {
       return res.status(400).json({ message: 'productId is required.' });
+    }
+
+    const productId = String(rawProductId).split('::')[0].trim();
+    if (!mongoose.Types.ObjectId.isValid(productId)) {
+      return res.status(400).json({ message: 'Valid productId is required.' });
     }
 
     const validEventTypes = ['WISHLIST_ADD', 'WISHLIST_REMOVE', 'CART_ADD', 'CART_REMOVE'];

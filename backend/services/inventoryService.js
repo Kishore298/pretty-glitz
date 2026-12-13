@@ -491,6 +491,8 @@ const updateProductVariants = async ({
   tier,
   colorVariants,
   sizes,
+  inStockCount,
+  inStock,
   admin = {},
   reason = 'Admin variant drawer stock update',
 }) => {
@@ -606,6 +608,40 @@ const updateProductVariants = async ({
           sObj.inStock = newStock > 0;
         }
       });
+    } else if (determinedTier === 'TIER_3_SIMPLE') {
+      if (inStockCount !== undefined) {
+        const prevStock = typeof product.inStockCount === 'number' ? product.inStockCount : null;
+        if (inStockCount === null || inStockCount === '') {
+          product.inStockCount = null;
+          if (inStock !== undefined) {
+            product.inStock = Boolean(inStock);
+          }
+        } else {
+          const newStock = Math.max(0, parseInt(inStockCount, 10) || 0);
+          if (product.inStockCount !== newStock) {
+            const prevNumeric = typeof prevStock === 'number' ? prevStock : 0;
+            logsToCreate.push({
+              productId: product._id,
+              productName: product.name,
+              category: product.category,
+              subcategoryId: product.subcategoryId || null,
+              variantType: 'SIMPLE',
+              previousStock: prevStock,
+              updatedStock: newStock,
+              quantityChanged: newStock - prevNumeric,
+              operation: 'SET_STOCK',
+              source: admin.source || 'DRAWER_ADMIN',
+              reason,
+              adminId: admin.id || null,
+              adminUsername: admin.username || 'Admin',
+            });
+            product.inStockCount = newStock;
+            product.inStock = newStock > 0;
+          }
+        }
+      } else if (inStock !== undefined) {
+        product.inStock = Boolean(inStock);
+      }
     }
 
     // Rollup inStock flags across variants and increment stockVersion once

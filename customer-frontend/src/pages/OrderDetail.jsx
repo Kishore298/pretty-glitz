@@ -32,7 +32,6 @@ const STATUS_LABELS = {
   CONFIRMED: 'Confirmed',
   PROCESSING: 'Processing',
   DISPATCHED: 'Dispatched',
-  DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
 };
 
@@ -42,15 +41,13 @@ const STATUS_STYLES = {
   CONFIRMED: { bg: 'rgba(59, 130, 246, 0.12)', text: '#3B82F6', border: 'rgba(59, 130, 246, 0.3)' },
   PROCESSING: { bg: 'rgba(236, 72, 153, 0.12)', text: '#EC4899', border: 'rgba(236, 72, 153, 0.3)' },
   DISPATCHED: { bg: 'rgba(139, 92, 246, 0.12)', text: '#8B5CF6', border: 'rgba(139, 92, 246, 0.3)' },
-  DELIVERED: { bg: 'rgba(16, 185, 129, 0.12)', text: '#10B981', border: 'rgba(16, 185, 129, 0.3)' },
   CANCELLED: { bg: 'rgba(239, 68, 68, 0.12)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.3)' },
 };
 
 const TIMELINE_STEPS = [
   { key: 'CONFIRMED', label: 'Confirmed', dateField: 'confirmedAt' },
-  { key: 'PROCESSING', label: 'Crafting', dateField: 'processingAt' },
+  { key: 'PROCESSING', label: 'Processing', dateField: 'processingAt' },
   { key: 'DISPATCHED', label: 'Dispatched', dateField: 'dispatchedAt' },
-  { key: 'DELIVERED', label: 'Delivered', dateField: 'deliveredAt' },
 ];
 
 const OrderDetail = () => {
@@ -231,7 +228,7 @@ const OrderDetail = () => {
   const progressRatio =
     TIMELINE_STEPS.length > 1 && currentStepIdx >= 0
       ? currentStepIdx === 0
-        ? 16
+        ? 0
         : Math.min(100, Math.round((currentStepIdx / (TIMELINE_STEPS.length - 1)) * 100))
       : 0;
   const cardSurface = isDark ? 'var(--bg-card)' : '#FFFFFF';
@@ -362,8 +359,8 @@ const OrderDetail = () => {
                   style={{
                     position: 'absolute',
                     top: 30,
-                    left: '12%',
-                    right: '12%',
+                    left: '16.5%',
+                    right: '16.5%',
                     height: 2,
                     background: 'var(--border)',
                     borderRadius: 999,
@@ -380,7 +377,7 @@ const OrderDetail = () => {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, position: 'relative', zIndex: 1 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, position: 'relative', zIndex: 1 }}>
                   {TIMELINE_STEPS.map((step, idx) => {
                     const isCompleted = currentStepIdx >= idx || Boolean(order[step.dateField]);
                     return (

@@ -13,7 +13,7 @@ import CheckoutLoginModal from '../components/CheckoutLoginModal';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const Cart = () => {
-  const { cartItems, updateQuantity, removeFromCart, getCartTotal, validateCartStock } = useContext(CartContext);
+  const { cartItems, updateQuantity, removeFromCart, removeMultipleFromCart, getCartTotal, validateCartStock } = useContext(CartContext);
   const { user, loading: authLoading } = useContext(AuthContext);
   const { isDark } = useTheme();
   const navigate = useNavigate();
@@ -30,10 +30,30 @@ const Cart = () => {
     [cartItems]
   );
 
-  const hasOutOfStockItems = validCartItems.some((item) => {
-    const stock = resolveStock(item.product, item.size, item.colorVariantId);
-    return !stock.isAvailable || item.stockStatus?.isAvailable === false;
-  });
+  const outOfStockItems = React.useMemo(
+    () =>
+      validCartItems.filter((item) => {
+        const stock = resolveStock(item.product, item.size, {
+          _id: item.colorVariantId,
+          colorName: item.colorName,
+        });
+        return !stock.isAvailable || item.stockStatus?.isAvailable === false;
+      }),
+    [validCartItems]
+  );
+
+  const hasOutOfStockItems = outOfStockItems.length > 0;
+
+  const handleRemoveAllOutOfStock = () => {
+    if (!hasOutOfStockItems) return;
+    if (typeof removeMultipleFromCart === 'function') {
+      removeMultipleFromCart(outOfStockItems.map((item) => item.variantKey));
+    } else {
+      outOfStockItems.forEach((item) => {
+        removeFromCart(item.variantKey || item.product._id, item.size, item.pieceCount, item.colorVariantId);
+      });
+    }
+  };
 
   const handleCheckout = () => {
     if (hasOutOfStockItems || authLoading) return;
@@ -227,13 +247,57 @@ const Cart = () => {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
           {/* Cart Items */}
           <div style={{ flex: '1 1 540px' }}>
+            {hasOutOfStockItems && (
+              <div
+                style={{
+                  marginBottom: 12,
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  background: 'rgba(239, 68, 68, 0.08)',
+                  border: '1px solid rgba(239, 68, 68, 0.28)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#EF4444', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <AlertCircle size={15} />
+                  {outOfStockItems.length} item{outOfStockItems.length === 1 ? ' is' : 's are'} out of stock
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRemoveAllOutOfStock}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    background: '#EF4444',
+                    color: '#FFFFFF',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Trash2 size={13} />
+                  <span>Remove All Out of Stock</span>
+                </button>
+              </div>
+            )}
             <div style={{ background: 'var(--bg-card)', borderRadius: 16, border: `1px solid var(--border)`, overflow: 'hidden', boxShadow: isDark ? 'none' : '0 4px 20px rgba(0, 0, 0, 0.03)' }}>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 <AnimatePresence>
                   {validCartItems.map((item, idx) => {
                     const uniqueKey = item.variantKey || `${item.product._id}-${item.size || 'none'}-${item.colorVariantId || 'none'}`;
                     const isLast = idx === validCartItems.length - 1;
-                    const stock = resolveStock(item.product, item.size, item.colorVariantId);
+                    const stock = resolveStock(item.product, item.size, {
+                      _id: item.colorVariantId,
+                      colorName: item.colorName,
+                    });
                     const isOutOfStock = !stock.isAvailable || item.stockStatus?.isAvailable === false;
                     const maxStock = stock.isStockTracked ? stock.availableStock : (typeof item.stockStatus?.availableStock === 'number' ? item.stockStatus.availableStock : Infinity);
                     const isMaxReached = typeof maxStock === 'number' && isFinite(maxStock) && item.quantity >= maxStock;
@@ -558,12 +622,35 @@ const Cart = () => {
                     marginBottom: 14,
                     lineHeight: 1.45,
                     display: 'flex',
-                    alignItems: 'center',
+                    flexDirection: 'column',
                     gap: 8,
                   }}
                 >
-                  <AlertCircle size={16} style={{ flexShrink: 0 }} />
-                  <span>Some items are out of stock. Please remove them before checkout.</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                    <span>Some items are out of stock. Please remove them before checkout.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveAllOutOfStock}
+                    style={{
+                      alignSelf: 'flex-start',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '5px 11px',
+                      borderRadius: 7,
+                      border: 'none',
+                      background: '#EF4444',
+                      color: '#FFFFFF',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Trash2 size={12} />
+                    <span>Remove All Out of Stock</span>
+                  </button>
                 </div>
               )}
 

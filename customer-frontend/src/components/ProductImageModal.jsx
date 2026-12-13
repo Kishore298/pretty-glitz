@@ -305,6 +305,7 @@ const ProductImageModal = ({
               priority
               borderRadius={14}
               showDotsBackground={false}
+              dotsBottom={4}
             />
 
             {/* Controls Row: [<prev 1/9 next>] and [view details] side-by-side, or centered if no view details */}
@@ -903,6 +904,78 @@ const ProductImageModal = ({
                 color: var(--accent, #C4386C);
                 background: ${isDark ? 'rgba(196, 56, 108, 0.16)' : 'rgba(196, 56, 108, 0.08)'};
                 transform: translateX(-3px);
+              }
+
+              @media (max-width: 778px) {
+                .product-image-modal-root {
+                  padding: 12px;
+                  height: 100vh;
+                  height: 100dvh;
+                  overflow-y: auto;
+                }
+                .product-image-modal-card {
+                  margin: auto;
+                  max-height: calc(100vh - 24px);
+                  max-height: calc(100dvh - 24px);
+                }
+                .product-image-modal-header {
+                  margin-bottom: 5px;
+                  flex-shrink: 0;
+                }
+                .modal-controls-row {
+                  margin-top: 6px;
+                  flex-shrink: 0;
+                }
+                .modal-thumbnail-section {
+                  height: 164px;
+                  margin-top: 6px;
+                  flex-shrink: 0;
+                }
+                .modal-footer-row {
+                  margin-top: 4px;
+                  padding-top: 2px;
+                  flex-shrink: 0;
+                }
+                .product-image-modal-stage.is-square-stage {
+                  height: min(400px, calc(100vh - 306px));
+                  height: min(400px, calc(100dvh - 306px));
+                  min-height: 220px;
+                  flex-shrink: 1;
+                }
+                .product-image-modal-stage.is-portrait-stage {
+                  height: min(415px, calc(100vh - 306px));
+                  height: min(415px, calc(100dvh - 306px));
+                  min-height: 220px;
+                  flex-shrink: 1;
+                }
+              }
+
+              @media (min-width: 480px) and (max-width: 639px) {
+                .modal-thumbnail-section {
+                  height: 176px;
+                }
+                .product-image-modal-stage.is-square-stage {
+                  height: min(400px, calc(100vh - 318px));
+                  height: min(400px, calc(100dvh - 318px));
+                }
+                .product-image-modal-stage.is-portrait-stage {
+                  height: min(415px, calc(100vh - 318px));
+                  height: min(415px, calc(100dvh - 318px));
+                }
+              }
+
+              @media (min-width: 640px) and (max-width: 778px) {
+                .modal-thumbnail-section {
+                  height: 116px;
+                }
+                .product-image-modal-stage.is-square-stage {
+                  height: min(480px, calc(100vh - 258px));
+                  height: min(480px, calc(100dvh - 258px));
+                }
+                .product-image-modal-stage.is-portrait-stage {
+                  height: min(495px, calc(100vh - 258px));
+                  height: min(495px, calc(100dvh - 258px));
+                }
               }
 
               @media (min-width: 779px) {

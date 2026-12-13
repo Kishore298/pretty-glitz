@@ -1,10 +1,10 @@
-import React, { useState, useContext, useRef } from 'react';
+import React, { useState, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { CartContext } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary';
-import { ShoppingBag, Plus, Minus, Sparkles, Heart, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Sparkles, Heart } from 'lucide-react';
 import { getProductUrl } from '../utils/urlHelper';
 import { formatProductName } from '../utils/formatHelper';
 import { sortSizesAscending } from '../utils/sizeHelper';
@@ -15,8 +15,6 @@ import logoImg from '../assets/pretty-glitz-logo.webp';
 const ProductCard = ({ product, showVariants = false, showCategory = true }) => {
   const { isDark } = useTheme();
   const [isHovered, setIsHovered] = useState(false);
-  const [activeImgIndex, setActiveImgIndex] = useState(0);
-  const touchRef = useRef({ startX: 0, endX: 0, didSwipe: false });
   const [isEnlargedModalOpen, setIsEnlargedModalOpen] = useState(false);
 
   const { addToCart, updateQuantity, removeFromCart, isInCart, getCartItemQuantity } = useContext(CartContext);
@@ -27,45 +25,7 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
   const images = (product?.images && product.images.length > 0)
     ? product.images
     : (product?.image ? [{ url: product.image }] : []);
-  const hasMultipleImages = images.length > 1;
-  const currentImage = images[activeImgIndex] || images[0];
-
-  const handleTouchStart = (e) => {
-    touchRef.current.startX = e.targetTouches[0].clientX;
-    touchRef.current.endX = e.targetTouches[0].clientX;
-    touchRef.current.didSwipe = false;
-  };
-
-  const handleTouchMove = (e) => {
-    const x = e.targetTouches[0].clientX;
-    touchRef.current.endX = x;
-    if (Math.abs(x - touchRef.current.startX) > 10) {
-      touchRef.current.didSwipe = true;
-    }
-  };
-
-  const handleTouchEnd = () => {
-    if (!hasMultipleImages) return;
-    const distance = touchRef.current.startX - touchRef.current.endX;
-    if (Math.abs(distance) > 35) {
-      touchRef.current.didSwipe = true;
-      if (distance > 35) {
-        setActiveImgIndex((prev) => (prev + 1) % images.length);
-      } else {
-        setActiveImgIndex((prev) => (prev - 1 + images.length) % images.length);
-      }
-    }
-  };
-
-  const handleImageClick = (e) => {
-    if (touchRef.current.didSwipe) {
-      e.preventDefault();
-      e.stopPropagation();
-      touchRef.current.didSwipe = false;
-      return;
-    }
-    // Allow default click to navigate to the product detail page via the parent Link
-  };
+  const primaryImage = images[0] || null;
 
   // Standardise all products belonging to any bangle category, or having variations/sizes/pieces to 'Options'
   const isBangleCategory =
@@ -156,12 +116,8 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
           width: '100%',
         }}
       >
-        {/* Image Container with Mobile Touch Swipe & Detail Page Navigation */}
+        {/* Image Container with Detail Page Navigation */}
         <div
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onClick={handleImageClick}
           style={{
             position: 'relative',
             aspectRatio: '1 / 1',
@@ -170,14 +126,13 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
             overflow: 'hidden',
             marginBottom: 6,
             transition: 'background 0.35s ease',
-            touchAction: hasMultipleImages ? 'pan-y' : 'auto',
             cursor: 'pointer',
           }}
         >
-          {currentImage ? (
+          {primaryImage ? (
             <img
-              src={optimizeImageUrl(currentImage.url, 800)}
-              srcSet={getResponsiveImageSrcSet(currentImage.url, [400, 800, 1600])}
+              src={optimizeImageUrl(primaryImage.url, 800)}
+              srcSet={getResponsiveImageSrcSet(primaryImage.url, [400, 800, 1600])}
               sizes="(max-width: 640px) 48vw, 320px"
               alt={`${formatProductName(product.name)} showcase`}
               loading="lazy"
@@ -189,7 +144,8 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
                 e.currentTarget.style.padding = '20px';
               }}
               style={{
-                width: '100%', height: '100%',
+                width: '100%',
+                height: '100%',
                 objectFit: 'cover',
                 transform: isHovered ? 'scale(1.05)' : 'scale(1)',
                 transition: 'transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
@@ -215,75 +171,7 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
             </div>
           )}
 
-          {/* Desktop Hover Navigation Chevron Arrows */}
-          {hasMultipleImages && isHovered && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setActiveImgIndex((prev) => (prev - 1 + images.length) % images.length);
-                }}
-                aria-label="Previous photo"
-                style={{
-                  position: 'absolute',
-                  left: 6,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 28,
-                  height: 28,
-                  borderRadius: '50%',
-                  background: 'rgba(10, 10, 16, 0.72)',
-                  backdropFilter: 'blur(4px)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  zIndex: 5,
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(196, 56, 108, 0.95)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(10, 10, 16, 0.72)')}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setActiveImgIndex((prev) => (prev + 1) % images.length);
-                }}
-                aria-label="Next photo"
-                style={{
-                  position: 'absolute',
-                  right: 6,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 28,
-                  height: 28,
-                  borderRadius: '50%',
-                  background: 'rgba(10, 10, 16, 0.72)',
-                  backdropFilter: 'blur(4px)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  zIndex: 5,
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(196, 56, 108, 0.95)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(10, 10, 16, 0.72)')}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </>
-          )}
+
 
           {/* Badges */}
           <div style={{ position: 'absolute', top: 6, left: 6, display: 'flex', flexDirection: 'column', gap: 4, zIndex: 2 }}>
@@ -565,7 +453,7 @@ const ProductCard = ({ product, showVariants = false, showCategory = true }) => 
         onClose={() => setIsEnlargedModalOpen(false)}
         product={product}
         images={images}
-        initialIndex={activeImgIndex}
+        initialIndex={0}
         showViewDetails={true}
         aspectRatio="1 / 1"
       />

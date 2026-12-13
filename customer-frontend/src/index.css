@@ -531,19 +531,10 @@ section,
   width: 100% !important;
   box-sizing: border-box !important;
   flex-wrap: nowrap !important;
-  overflow-x: auto !important;
-  scrollbar-width: none !important;
-  -webkit-overflow-scrolling: touch !important;
+  overflow: hidden !important;
   box-shadow: none !important;
   margin-top: 0 !important;
   margin-bottom: 3.5px !important;
-}
-
-.breadcrumb::-webkit-scrollbar,
-.product-detail-breadcrumb::-webkit-scrollbar,
-.category-breadcrumb-bar::-webkit-scrollbar,
-.pg-breadcrumb-pill::-webkit-scrollbar {
-  display: none !important;
 }
 
 [data-theme="dark"] .breadcrumb,
@@ -555,6 +546,36 @@ section,
   color: rgba(255, 255, 255, 0.6) !important;
 }
 
+.breadcrumb > :first-child,
+.product-detail-breadcrumb > :first-child,
+.category-breadcrumb-bar > :first-child,
+.pg-breadcrumb-pill > :first-child {
+  flex-shrink: 0 !important;
+}
+
+.breadcrumb a,
+.product-detail-breadcrumb a,
+.category-breadcrumb-bar a,
+.pg-breadcrumb-pill a,
+.breadcrumb > span,
+.product-detail-breadcrumb > span,
+.category-breadcrumb-bar > span,
+.pg-breadcrumb-pill > span {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+  flex: 0 0 auto !important;
+}
+
+.breadcrumb > :last-child,
+.product-detail-breadcrumb > :last-child,
+.category-breadcrumb-bar > :last-child,
+.pg-breadcrumb-pill > :last-child {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+}
+
 .breadcrumb a,
 .product-detail-breadcrumb a,
 .category-breadcrumb-bar a,
@@ -562,7 +583,6 @@ section,
   color: inherit !important;
   text-decoration: none !important;
   transition: color 0.15s ease !important;
-  white-space: nowrap !important;
 }
 
 .breadcrumb a:hover,
@@ -601,10 +621,15 @@ section,
 /* ─── Breadcrumb Page Containers (Equal Spacing Above & Below) ─── */
 .category-page,
 .categories-page,
-.offers-page {
+.offers-page,
+.policies-page {
   min-height: 100vh;
   padding-top: calc(var(--nav-height, 76px) + 3.5px) !important;
   box-sizing: border-box;
+}
+
+.policies-page {
+  min-height: auto;
 }
 
 .cart-page,
@@ -617,7 +642,8 @@ section,
 
   .category-page,
   .categories-page,
-  .offers-page {
+  .offers-page,
+  .policies-page {
     padding-top: calc(var(--nav-height, 68px) + 3px) !important;
   }
 
@@ -1450,6 +1476,13 @@ section,
   box-shadow: 0 8px 24px rgba(196, 56, 108, 0.3);
 }
 
+.product-add-cart-btn.is-inline-qty {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 300px;
+}
+
 .product-details-accordion {
   border-top: 1px solid var(--border);
   padding-top: 24px;
@@ -1759,6 +1792,14 @@ section,
     box-shadow: 0 4px 16px rgba(196, 56, 108, 0.25);
   }
 
+  .product-add-cart-btn.is-inline-qty {
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
   .product-accordions-group {
     margin-top: 14px !important;
     gap: 8px !important;
@@ -1769,7 +1810,14 @@ section,
     font-size: 0.86rem !important;
   }
 
-  .product-details-accordion {
+  .product-add-cart-btn.is-inline-qty {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 300px;
+}
+
+.product-details-accordion {
     padding-top: 10px;
   }
 
@@ -2102,34 +2150,44 @@ section,
   box-shadow: 0 6px 18px rgba(196, 56, 108, 0.42);
 }
 
-/* ─── Show More Button (Matches All Pieces Pill Accent Color) ─── */
+/* ─── Show More Button (Soft Rose Pill with Chevron) ────────── */
 .pg-show-more-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 26px;
+  gap: 6px;
+  padding: 9px 22px;
   border-radius: 999px;
-  border: 1px solid var(--accent, #B8305E);
-  background: var(--accent, #B8305E);
-  color: #FFFFFF;
+  border: 1px solid rgba(184, 48, 94, 0.24);
+  background: rgba(184, 48, 94, 0.075);
+  color: var(--accent, #B8305E);
   font-family: 'Outfit', sans-serif;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(184, 48, 94, 0.24);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .pg-show-more-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(184, 48, 94, 0.34);
-  filter: brightness(1.06);
+  transform: translateY(-1px);
+  background: rgba(184, 48, 94, 0.13);
+  border-color: rgba(184, 48, 94, 0.38);
 }
 
 .pg-show-more-btn:active {
   transform: translateY(0) scale(0.98);
+}
+
+[data-theme="dark"] .pg-show-more-btn {
+  background: rgba(196, 56, 108, 0.14);
+  border-color: rgba(196, 56, 108, 0.34);
+  color: #F472B6;
+}
+
+[data-theme="dark"] .pg-show-more-btn:hover {
+  background: rgba(196, 56, 108, 0.22);
+  border-color: rgba(196, 56, 108, 0.5);
 }
 
 /* ─── Product Card Category Header Above Card ─────────────── */

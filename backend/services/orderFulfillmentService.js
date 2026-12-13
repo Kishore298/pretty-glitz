@@ -7,6 +7,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
 const PaymentTransaction = require('../models/PaymentTransaction');
 const { sendPushToAllAdmins } = require('./pushService');
+const { sendFcmToCustomer } = require('./firebaseService');
 const { emitToAdmin } = require('../config/socket');
 const whatsappService = require('./whatsappService');
 const razorpayService = require('./razorpayService');
@@ -98,12 +99,17 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
         throw new Error(`Please select a colour for "${prodDoc.name}".`);
       }
 
-      const colorVar = rawItem.colorVariantId
-        ? prodDoc.colorVariants.id?.(rawItem.colorVariantId) ||
-          prodDoc.colorVariants.find((c) => c._id?.toString() === rawItem.colorVariantId.toString())
-        : prodDoc.colorVariants.find(
-            (c) => c.colorName?.toLowerCase() === String(rawItem.colorName || '').toLowerCase()
-          );
+      let colorVar = null;
+      if (rawItem.colorVariantId) {
+        colorVar = prodDoc.colorVariants.id?.(rawItem.colorVariantId) ||
+          prodDoc.colorVariants.find((c) => c._id?.toString() === rawItem.colorVariantId.toString());
+      }
+      if (!colorVar && rawItem.colorName) {
+        const targetName = String(rawItem.colorName).trim().toLowerCase();
+        colorVar = prodDoc.colorVariants.find(
+          (c) => (c.colorName || '').trim().toLowerCase() === targetName
+        );
+      }
 
       if (!colorVar) {
         throw new Error(`Selected colour variant is no longer available for "${prodDoc.name}".`);
@@ -671,6 +677,21 @@ const summarizeGatewayPayload = (payload) => {
             },
             read: false,
           });
+          if (createdOrder.userId) {
+            await Notification.create({
+              userId: createdOrder.userId,
+              forRole: 'customer',
+              type: 'ORDER_UPDATE',
+              title: `Order #${createdOrder.orderId} Confirmed`,
+              message: `Thank you! Your order #${createdOrder.orderId} (₹${createdOrder.totalAmount}) is confirmed and being prepared with care.`,
+              orderId: createdOrder.orderId,
+              data: {
+                orderId: createdOrder.orderId,
+                status: 'CONFIRMED',
+              },
+              read: false,
+            }).catch(() => {});
+          }
         } catch (notifErr) {
           console.error('[Fulfillment] Notification.create failed:', notifErr.message);
         }
@@ -686,6 +707,23 @@ const summarizeGatewayPayload = (payload) => {
               url: `/order/${String(createdOrder.orderId || '').toLowerCase()}`,
             },
           }).catch((pushErr) => console.warn('[Fulfillment] sendPushToAllAdmins warning:', pushErr?.message));
+
+          sendFcmToCustomer(
+            {
+              orderId: createdOrder.orderId,
+              mobile: createdOrder.customer?.mobile,
+              userId: createdOrder.userId,
+            },
+            {
+              title: `✅ Order #${createdOrder.orderId} Confirmed!`,
+              body: `Thank you for your payment! Your order (₹${createdOrder.totalAmount}) is confirmed and being prepared with care.`,
+              url: `/orders/${createdOrder.orderId}`,
+              orderId: createdOrder.orderId,
+              type: 'order_status_update',
+              icon: '/pretty-glitz-logo.png',
+              requireInteraction: true,
+            }
+          ).catch((fcmErr) => console.warn('[Fulfillment] Customer FCM warning:', fcmErr?.message));
         } catch (pushOuterErr) {
           console.warn('[Fulfillment] Admin push dispatch warning:', pushOuterErr.message);
         }

@@ -835,16 +835,20 @@ const Customers = () => {
                                 fontSize: '0.72rem',
                                 fontWeight: 700,
                                 background:
-                                  ord.status === 'DELIVERED'
-                                    ? 'rgba(16, 185, 129, 0.16)'
-                                    : ord.status === 'DISPATCHED'
+                                  ord.status === 'DISPATCHED'
+                                    ? 'rgba(139, 92, 246, 0.16)'
+                                    : ord.status === 'CONFIRMED'
                                     ? 'rgba(59, 130, 246, 0.16)'
+                                    : ord.status === 'CANCELLED'
+                                    ? 'rgba(239, 68, 68, 0.16)'
                                     : 'rgba(245, 158, 11, 0.16)',
                                 color:
-                                  ord.status === 'DELIVERED'
-                                    ? '#10B981'
-                                    : ord.status === 'DISPATCHED'
+                                  ord.status === 'DISPATCHED'
+                                    ? '#8B5CF6'
+                                    : ord.status === 'CONFIRMED'
                                     ? '#3B82F6'
+                                    : ord.status === 'CANCELLED'
+                                    ? '#EF4444'
                                     : '#F59E0B',
                               }}
                             >

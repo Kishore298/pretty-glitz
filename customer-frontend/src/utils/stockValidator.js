@@ -89,12 +89,20 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
   // 1. Color Variant hierarchy
   if (hasColorVariants) {
     const colorId = typeof colorVariant === 'object' ? colorVariant?._id : colorVariant;
+    const colorNameFallback = typeof colorVariant === 'object' ? colorVariant?.colorName : null;
     let colorObj = null;
     if (colorId) {
       colorObj = product.colorVariants.find(
-        (c) => c._id?.toString() === colorId.toString() || c.colorName === colorId
+        (c) => c._id?.toString() === colorId.toString() || c.colorName?.toLowerCase() === String(colorId).toLowerCase()
       );
-    } else {
+    }
+    if (!colorObj && colorNameFallback) {
+      const targetName = String(colorNameFallback).trim().toLowerCase();
+      colorObj = product.colorVariants.find(
+        (c) => (c.colorName || '').trim().toLowerCase() === targetName
+      );
+    }
+    if (!colorObj && !colorId && !colorNameFallback) {
       // If no colour chosen yet, inspect default only if available, otherwise any in-stock colour variant
       const def = product.colorVariants.find((c) => c.isDefault);
       colorObj =

@@ -141,6 +141,8 @@ const updateVariants = async (req, res) => {
       tier,
       colorVariants,
       sizes,
+      inStockCount: req.body.inStockCount,
+      inStock: req.body.inStock,
       admin: { ...admin, source: 'DRAWER_ADMIN' },
       reason: reason || 'Drawer variant stock update',
     });

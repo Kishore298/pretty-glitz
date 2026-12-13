@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Layers, Palette, Save } from 'lucide-react';
+import { X, Layers, Palette, Save, Package } from 'lucide-react';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import toast from 'react-hot-toast';
 
@@ -36,7 +36,8 @@ const InventoryVariantDrawer = ({
       } else {
         setVariantsState({
           tier: 'TIER_3_SIMPLE',
-          inStockCount: typeof product.inStockCount === 'number' ? product.inStockCount : 0,
+          inStockCount: typeof product.inStockCount === 'number' ? product.inStockCount : null,
+          inStock: product.inStock !== false,
         });
       }
       setActiveColorIdx(0);
@@ -78,6 +79,27 @@ const InventoryVariantDrawer = ({
       targetSize.inStock = targetSize.stockCount > 0;
       nextSizes[sizeIdx] = targetSize;
       return { ...prev, sizes: nextSizes };
+    });
+  };
+
+  // Handle stock quantity change for Tier 3 (Simple single-SKU products)
+  const handleSimpleStockChange = (deltaOrVal, isAbsolute = false) => {
+    setVariantsState((prev) => {
+      const current = typeof prev.inStockCount === 'number' ? prev.inStockCount : 0;
+      if (isAbsolute && (deltaOrVal === '' || deltaOrVal === null)) {
+        return {
+          ...prev,
+          inStockCount: null,
+        };
+      }
+      let nextVal = isAbsolute ? parseInt(deltaOrVal, 10) : current + deltaOrVal;
+      if (isNaN(nextVal)) nextVal = 0;
+      const clamped = Math.max(0, nextVal);
+      return {
+        ...prev,
+        inStockCount: clamped,
+        inStock: clamped > 0,
+      };
     });
   };
 
@@ -644,6 +666,167 @@ const InventoryVariantDrawer = ({
                 </div>
               </div>
             )}
+
+            {/* TIER 3: SIMPLE SINGLE-SKU PRODUCTS (No Size Options) */}
+            {variantsState.tier === 'TIER_3_SIMPLE' && (() => {
+              const isUntracked = variantsState.inStockCount === null || variantsState.inStockCount === undefined;
+              const stock = !isUntracked ? variantsState.inStockCount : 0;
+              const isZero = !isUntracked && stock === 0;
+              const isLow = !isUntracked && stock > 0 && stock <= threshold;
+
+              return (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                    <Package size={16} color="var(--accent-gold)" />
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Single Variant Stock Level
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--surface-primary, #14131E)',
+                      border: isZero || (isUntracked && !variantsState.inStock)
+                        ? '1px solid rgba(239, 68, 68, 0.3)'
+                        : isLow
+                        ? '1px solid rgba(245, 158, 11, 0.3)'
+                        : '1px solid var(--card-border, rgba(255, 255, 255, 0.08))',
+                      borderRadius: 14,
+                      padding: '16px 18px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 14,
+                      marginBottom: 14,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '1rem', fontWeight: 700, color: '#FFFFFF' }}>
+                        Available Stock
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                        {isUntracked ? (
+                          <span style={{ fontSize: '0.74rem', color: variantsState.inStock ? '#C084FC' : '#EF4444', fontWeight: 600 }}>
+                            {variantsState.inStock ? '● In Stock (Untracked — enter qty to track)' : '● Out of Stock (Untracked)'}
+                          </span>
+                        ) : isZero ? (
+                          <span style={{ fontSize: '0.74rem', color: '#EF4444', fontWeight: 600 }}>
+                            ● Out of Stock (0)
+                          </span>
+                        ) : isLow ? (
+                          <span style={{ fontSize: '0.74rem', color: '#F59E0B', fontWeight: 600 }}>
+                            ▲ Low Stock (≤{threshold})
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.74rem', color: '#10B981', fontWeight: 600 }}>
+                            ✓ Available ({stock})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleSimpleStockChange(-1)}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 8,
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid var(--card-border)',
+                          color: '#FFFFFF',
+                          cursor: 'pointer',
+                          fontSize: '1rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="0"
+                        value={isUntracked ? '' : stock}
+                        placeholder="Untracked"
+                        onChange={(e) => handleSimpleStockChange(e.target.value, true)}
+                        className="admin-input"
+                        style={{
+                          width: 84,
+                          height: 34,
+                          textAlign: 'center',
+                          fontSize: '0.88rem',
+                          fontWeight: 700,
+                          borderRadius: 8,
+                          padding: '0 4px',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSimpleStockChange(1)}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 8,
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid var(--card-border)',
+                          color: '#FFFFFF',
+                          cursor: 'pointer',
+                          fontSize: '1rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick Set Presets */}
+                  <div
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(255, 255, 255, 0.07)',
+                      borderRadius: 12,
+                      padding: '12px 16px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      Quick set stock:
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {[0, 5, 10, 20, 50].map((presetQty) => (
+                        <button
+                          key={presetQty}
+                          type="button"
+                          onClick={() => handleSimpleStockChange(presetQty, true)}
+                          style={{
+                            padding: '5px 12px',
+                            borderRadius: 8,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: !isUntracked && stock === presetQty ? 'rgba(201, 168, 76, 0.22)' : 'rgba(255, 255, 255, 0.05)',
+                            border: !isUntracked && stock === presetQty ? '1px solid var(--accent-gold, #C9A84C)' : '1px solid rgba(255, 255, 255, 0.1)',
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          {presetQty}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Drawer Footer */}

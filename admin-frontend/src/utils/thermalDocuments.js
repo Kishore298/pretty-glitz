@@ -200,7 +200,6 @@ export const formatReadableStatus = (status) => {
     CONFIRMED: 'Confirmed',
     PROCESSING: 'Processing',
     DISPATCHED: 'Dispatched',
-    DELIVERED: 'Delivered',
     CANCELLED: 'Cancelled',
     PENDING_WHATSAPP: 'Awaiting Confirmation',
   };

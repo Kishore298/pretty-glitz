@@ -576,7 +576,6 @@ const Account = () => {
                       CONFIRMED: { bg: 'rgba(59, 130, 246, 0.1)', text: '#2563EB', border: 'rgba(59, 130, 246, 0.24)' },
                       PROCESSING: { bg: 'rgba(236, 72, 153, 0.1)', text: '#DB2777', border: 'rgba(236, 72, 153, 0.24)' },
                       DISPATCHED: { bg: 'rgba(139, 92, 246, 0.12)', text: '#7C3AED', border: 'rgba(139, 92, 246, 0.28)' },
-                      DELIVERED: { bg: 'rgba(16, 185, 129, 0.1)', text: '#059669', border: 'rgba(16, 185, 129, 0.24)' },
                       CANCELLED: { bg: 'rgba(239, 68, 68, 0.1)', text: '#DC2626', border: 'rgba(239, 68, 68, 0.24)' },
                     };
                     const sColor = statusColors[ord.status] || statusColors.PENDING;
