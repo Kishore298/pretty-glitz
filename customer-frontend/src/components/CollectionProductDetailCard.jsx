@@ -88,7 +88,6 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
 
   // Keep size initially unselected per user instruction
   const [selectedSize, setSelectedSize] = useState(null);
-  const [selectedQuantity, setSelectedQuantity] = useState(1);
 
   const [selectedPieceCount, setSelectedPieceCount] = useState(() => {
     if (product.pieceCounts?.length > 0) {
@@ -277,8 +276,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
     }
     if (isOutOfStock) return;
     setError('');
-    addToCart(product, selectedSize, selectedQuantity, selectedPieceCount?.count ?? null, resolvedPrice, selectedColor);
-    setSelectedQuantity(1);
+    addToCart(product, selectedSize, 1, selectedPieceCount?.count ?? null, resolvedPrice, selectedColor);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
 
@@ -582,7 +580,6 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                         onClick={() => {
                           if (!isOutOfStock) {
                             setSelectedSize(s.size);
-                            setSelectedQuantity(1);
                             setError('');
                           }
                         }}
@@ -702,56 +699,16 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                     </Link>
                   </div>
                 ) : (
-                  /* Quantity Selector + Add to Cart */
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%' }}>
-                    <div className="product-cart-stepper" style={{ flexShrink: 0 }} aria-label="Select quantity">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedQuantity((q) => Math.max(1, q - 1))}
-                        disabled={selectedQuantity <= 1}
-                        className="product-cart-stepper-btn"
-                        aria-label="Decrease quantity"
-                        style={{
-                          opacity: selectedQuantity <= 1 ? 0.35 : 1,
-                          cursor: selectedQuantity <= 1 ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <span className="product-cart-stepper-qty">
-                        {selectedQuantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedQuantity((q) =>
-                            stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number'
-                              ? Math.min(stockInfo.availableStock, q + 1)
-                              : q + 1
-                          )
-                        }
-                        disabled={stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock}
-                        className="product-cart-stepper-btn"
-                        aria-label="Increase quantity"
-                        style={{
-                          opacity: stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? 0.35 : 1,
-                          cursor: stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? 'not-allowed' : 'pointer',
-                        }}
-                        title={stockInfo.isStockTracked && typeof stockInfo.availableStock === 'number' && selectedQuantity >= stockInfo.availableStock ? `Only ${stockInfo.availableStock} available` : 'Increase quantity'}
-                      >
-                        <Plus size={16} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddToCart}
-                      className="product-add-cart-btn is-inline-qty"
-                      onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(196,56,108,0.4)'; }}
-                      onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 8px 30px rgba(196,56,108,0.3)'; }}
-                    >
-                      {addedFeedback ? <><Check size={18} /> Added to Cart</> : 'Add to Cart'}
-                    </button>
-                  </div>
+                  /* Add to Cart button */
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    className="product-add-cart-btn"
+                    onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(196,56,108,0.4)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 8px 30px rgba(196,56,108,0.3)'; }}
+                  >
+                    {addedFeedback ? <><Check size={18} /> Added to Cart</> : 'Add to Cart'}
+                  </button>
                 )}
               </div>
             ) : (
