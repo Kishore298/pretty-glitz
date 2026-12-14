@@ -287,7 +287,7 @@ const Checkout = () => {
             country: formData.country?.trim() || 'India',
             pincode: formData.pincode?.trim() || '',
             isDefault: true,
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
 
@@ -497,7 +497,7 @@ const Checkout = () => {
             api.post('/payments/mark-failed', {
               paymentSessionId: data.paymentSessionId,
               reason: 'Customer closed payment window',
-            }).catch(() => {});
+            }).catch(() => { });
           },
         },
         handler: async (response) => {
@@ -545,7 +545,7 @@ const Checkout = () => {
         api.post('/payments/mark-failed', {
           paymentSessionId: data.paymentSessionId,
           reason: desc,
-        }).catch(() => {});
+        }).catch(() => { });
       });
 
       rzp.open();
@@ -555,7 +555,7 @@ const Checkout = () => {
       setErrorMessage(msg);
       setSubmitting(false);
       if (err.response?.status === 400 && /stock|no longer available|sold out/i.test(msg) && validateCartStock) {
-        validateCartStock().catch(() => {});
+        validateCartStock().catch(() => { });
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1390,7 +1390,7 @@ const Checkout = () => {
                   }}
                 >
                   <p style={{ margin: '0 0 9px', fontSize: '0.76rem', lineHeight: 1.48, color: isDark ? '#FDE68A' : '#92400E', fontWeight: 500 }}>
-                    <strong>Note:</strong> International shipping charges vary according to the country, order quantity, parcel weight, etc., and will be calculated &amp; shared on WhatsApp after placing your order.
+                    <strong>Note:</strong> International shipping charges vary according to the country, order quantity, package weight, etc., and will be calculated &amp; shared on WhatsApp after placing your order.
                   </p>
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
                     <input
@@ -1400,7 +1400,7 @@ const Checkout = () => {
                       style={{ width: 16, height: 16, marginTop: 2, accentColor: 'var(--accent)', flexShrink: 0, cursor: 'pointer' }}
                     />
                     <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>
-                      I agree that international shipping charges will be calculated on WhatsApp and wish to proceed with the order.
+                      I acknowledge that international shipping charges will be shared separately via WhatsApp and agree to proceed with my order.
                     </span>
                   </label>
                 </div>

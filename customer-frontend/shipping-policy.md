@@ -13,13 +13,13 @@ Production Time:
 As all our products are made to order, please allow a maximum of 07 - 12 working days for production before your order is shipped. Customization requests may require additional production time.
 Shipping Methods:
 
-We offer shipping through reputable courier services to ensure the safe and timely delivery of your orders. The available shipping methods may vary depending on your location and parcel weight.
+We offer shipping through reputable courier services to ensure the safe and timely delivery of your orders. The available shipping methods may vary depending on your location and package weight.
 Shipping Delivery:
 
 Tracking ID along with courier partner details will emailed to you when your product is shipped. product will be delivered in 7-15 working days maximum.
 Shipping Charges:
 
-Shipping charges are calculated based on the destination location and parcel weight. The shipping cost will be displayed at checkout before you complete your purchase.
+Shipping charges are calculated based on the destination location and package weight. The shipping cost will be displayed at checkout before you complete your purchase.
 Please note that shipping charges are non-refundable, except in cases where the product is damaged or defective upon arrival.
 Order Tracking:
 

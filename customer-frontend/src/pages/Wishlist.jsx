@@ -397,7 +397,7 @@ const Wishlist = () => {
             Explore our curated collections of artisanal bangles, jewels, and accessories. Tap the heart on any piece to save it here.
           </p>
           <Link
-            to="/products"
+            to="/categories"
             style={{
               display: 'inline-flex',
               alignItems: 'center',

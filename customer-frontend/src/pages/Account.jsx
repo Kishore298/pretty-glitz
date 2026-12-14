@@ -562,7 +562,7 @@ const Account = () => {
                   <p style={{ margin: '0 0 16px', fontSize: '0.82rem', color: 'var(--text-secondary)', maxWidth: 320 }}>
                     Explore our handcrafted bangles & bridal jewellery to place your first order.
                   </p>
-                  <Link to="/products" className="account-cta-btn" style={{ textDecoration: 'none' }}>
+                  <Link to="/categories" className="account-cta-btn" style={{ textDecoration: 'none' }}>
                     <span>Explore Collection</span>
                     <ArrowRight size={14} />
                   </Link>

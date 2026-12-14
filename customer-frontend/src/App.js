@@ -121,7 +121,6 @@ const Search      = lazyWithRetry(() => import('./pages/Search'));
 const Cart        = lazyWithRetry(() => import('./pages/Cart'));
 const Checkout    = lazyWithRetry(() => import('./pages/Checkout'));
 const Offers      = lazyWithRetry(() => import('./pages/Offers'));
-const AllProducts = lazyWithRetry(() => import('./pages/AllProducts'));
 const Wishlist    = lazyWithRetry(() => import('./pages/Wishlist'));
 const Login       = lazyWithRetry(() => import('./pages/Login'));
 const Register    = lazyWithRetry(() => import('./pages/Register'));
@@ -196,7 +195,7 @@ function App() {
                       <Routes>
                         {/* ── Existing routes (UNCHANGED) ── */}
                         <Route path="/"                          element={<Home />} />
-                        <Route path="/products"                 element={<AllProducts />} />
+                        <Route path="/products"                 element={<Navigate to="/categories" replace />} />
                         <Route path="/categories"              element={<Categories />} />
                         <Route path="/collections"             element={<Categories />} />
                         <Route path="/category/:categoryName"                  element={<CategoryPage />} />

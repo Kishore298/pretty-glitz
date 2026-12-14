@@ -208,7 +208,7 @@ const Policies = () => {
 
               <h3 className="policy-subheading">4. Shipping Charges</h3>
               <p className="policy-paragraph">
-                Shipping rates are calculated transparently during checkout based on your delivery PIN code and parcel weight. Shipping charges are non-refundable, except in verified cases where an item is damaged upon delivery and verified by our mandatory unboxing video inspection.
+                Shipping rates are calculated transparently during checkout based on your delivery PIN code and package weight. Shipping charges are non-refundable, except in verified cases where an item is damaged upon delivery and verified by our mandatory unboxing video inspection.
               </p>
 
               <h3 className="policy-subheading">5. International Orders</h3>
