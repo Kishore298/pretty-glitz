@@ -121,7 +121,7 @@ const Navbar = () => {
     const delayDebounceFn = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const { data } = await api.get('/products');
+        const { data } = await api.get('/products?activeOnly=true');
         const lowerQuery = searchQuery.toLowerCase();
         const filtered = data.filter(p =>
           p.name.toLowerCase().includes(lowerQuery) ||

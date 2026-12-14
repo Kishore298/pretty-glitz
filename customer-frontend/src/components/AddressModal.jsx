@@ -1,20 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, MapPin, Check, AlertCircle } from 'lucide-react';
+import { X, MapPin, Check, AlertCircle, ChevronDown } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import api from '../utils/api';
 
 const INDIAN_STATES = [
-  'Tamil Nadu',
-  'Kerala',
-  'Karnataka',
+  'Andaman and Nicobar Islands',
   'Andhra Pradesh',
-  'Telangana',
-  'Maharashtra',
-  'Gujarat',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chandigarh',
+  'Chhattisgarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
   'Delhi',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jammu and Kashmir',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Ladakh',
+  'Lakshadweep',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
   'Puducherry',
-  'Other States',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
 ];
 
 const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomerLoggedIn = true }) => {
@@ -32,15 +58,41 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [stateOpen, setStateOpen] = useState(false);
+  const stateDropdownRef = useRef(null);
 
   useEffect(() => {
+    if (!stateOpen) return undefined;
+    const handleOutsideClick = (e) => {
+      if (stateDropdownRef.current && !stateDropdownRef.current.contains(e.target)) {
+        setStateOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setStateOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [stateOpen]);
+
+  useEffect(() => {
+    setStateOpen(false);
     if (initialData) {
+      const normalizedState = INDIAN_STATES.includes(initialData.state)
+        ? initialData.state
+        : 'Tamil Nadu';
       setFormData({
         name: initialData.name || '',
         mobile: initialData.mobile || '',
         addressLine: initialData.addressLine || initialData.address || '',
         city: initialData.city || '',
-        state: initialData.state || 'Tamil Nadu',
+        state: normalizedState,
         pincode: initialData.pincode || '',
         isDefault: Boolean(initialData.isDefault),
       });
@@ -174,7 +226,7 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 1000,
-          padding: 16,
+          padding: 10,
         }}
         onClick={onClose}
       >
@@ -255,7 +307,7 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} style={{ padding: '24px' }}>
+          <form onSubmit={handleSubmit} style={{ padding: '20px 18px 24px' }}>
             {error && (
               <div
                 style={{
@@ -319,8 +371,8 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                 />
               </div>
 
-              {/* City, State, PIN */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+              {/* City & PIN Code */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
                 <div>
                   <label style={labelStyle}>City / Town *</label>
                   <input
@@ -332,21 +384,6 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                     onChange={handleChange}
                     style={inputStyle}
                   />
-                </div>
-                <div>
-                  <label style={labelStyle}>State</label>
-                  <select
-                    name="state"
-                    value={formData.state}
-                    onChange={handleChange}
-                    style={{ ...inputStyle, cursor: 'pointer' }}
-                  >
-                    {INDIAN_STATES.map((st) => (
-                      <option key={st} value={st} style={{ background: isDark ? '#14141E' : '#FFF' }}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
                 </div>
                 <div>
                   <label style={labelStyle}>PIN Code *</label>
@@ -361,6 +398,121 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                     style={inputStyle}
                   />
                 </div>
+              </div>
+
+              {/* State Custom Dropdown */}
+              <div ref={stateDropdownRef} style={{ position: 'relative' }}>
+                <label style={labelStyle}>State / Union Territory *</label>
+                <button
+                  type="button"
+                  onClick={() => setStateOpen((prev) => !prev)}
+                  aria-haspopup="listbox"
+                  aria-expanded={stateOpen}
+                  style={{
+                    ...inputStyle,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    borderColor: stateOpen ? 'var(--accent)' : 'var(--border)',
+                    boxShadow: stateOpen ? '0 0 0 3px rgba(196, 56, 108, 0.12)' : 'none',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {formData.state || 'Select State'}
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    style={{
+                      flexShrink: 0,
+                      color: stateOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                      transform: stateOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease, color 0.2s ease',
+                    }}
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {stateOpen && (
+                    <motion.div
+                      role="listbox"
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                      transition={{ duration: 0.15 }}
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        top: 'calc(100% + 6px)',
+                        zIndex: 30,
+                        background: isDark ? '#1A1A26' : '#FFFFFF',
+                        border: '1.5px solid var(--border)',
+                        borderRadius: 12,
+                        boxShadow: isDark
+                          ? '0 18px 40px rgba(0, 0, 0, 0.55)'
+                          : '0 16px 36px rgba(26, 17, 24, 0.14)',
+                        maxHeight: 220,
+                        overflowY: 'auto',
+                        padding: 6,
+                      }}
+                    >
+                      {INDIAN_STATES.map((st) => {
+                        const isSelected = formData.state === st;
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              setFormData((prev) => ({ ...prev, state: st }));
+                              setStateOpen(false);
+                            }}
+                            style={{
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              padding: '9px 12px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: isSelected
+                                ? isDark
+                                  ? 'rgba(196, 56, 108, 0.22)'
+                                  : 'rgba(196, 56, 108, 0.1)'
+                                : 'transparent',
+                              color: isSelected ? 'var(--accent)' : 'var(--text)',
+                              fontSize: '0.88rem',
+                              fontWeight: isSelected ? 700 : 500,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                              transition: 'background 0.15s ease',
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!isSelected) {
+                                e.currentTarget.style.background = isDark
+                                  ? 'rgba(255, 255, 255, 0.06)'
+                                  : '#FAF5F7';
+                              }
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isSelected) {
+                                e.currentTarget.style.background = 'transparent';
+                              }
+                            }}
+                          >
+                            <span>{st}</span>
+                            {isSelected && <Check size={14} style={{ flexShrink: 0, color: 'var(--accent)' }} />}
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Default Address Checkbox */}

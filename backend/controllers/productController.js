@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
-const Category = require('../models/Category');
 const Subcategory = require('../models/Subcategory');
 const { escapeRegex } = require('../middleware/securityMiddleware');
+const { getAllowedCategorySet, isProductInAllowedCategory } = require('../utils/categoryHelper');
 
 const isDesignerGlassBanglesCategory = (cat) => /^(designer\s+)?glass\s+bangles$/i.test(String(cat || '').trim());
 const isArtificialFlowersCategory = (cat) => /^artificial\s+flowers$/i.test(String(cat || '').trim());
@@ -189,11 +189,20 @@ const getProducts = async (req, res) => {
 
     if (req.query.isBestseller === 'true') query.isBestseller = true;
     if (req.query.isOffer === 'true') query.isOffer = true;
+    if (req.query.activeOnly === 'true') query.isActive = { $ne: false };
 
-    const products = await Product.find(query)
-      .populate('subcategoryId', 'name')
-      .sort({ order: 1, createdAt: -1 });
-    res.json(products);
+    const includeOrphaned = req.query.includeOrphaned === 'true';
+    const [products, allowedCategories] = await Promise.all([
+      Product.find(query)
+        .populate('subcategoryId', 'name')
+        .sort({ order: 1, createdAt: -1 }),
+      includeOrphaned ? Promise.resolve(null) : getAllowedCategorySet(),
+    ]);
+
+    const visibleProducts = includeOrphaned
+      ? products
+      : products.filter((p) => isProductInAllowedCategory(p, allowedCategories));
+    res.json(visibleProducts);
   } catch (error) {
     console.error('[productController] getProducts error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -206,10 +215,15 @@ const getProductById = async (req, res) => {
     if (!id) return res.status(400).json({ message: 'Product identifier is required' });
 
     let product = null;
+    const includeOrphaned = req.query.includeOrphaned === 'true';
+    const allowedCategories = includeOrphaned ? null : await getAllowedCategorySet();
 
     // 1. If 24-character hexadecimal ObjectId, attempt direct findById
     if (/^[0-9a-fA-F]{24}$/.test(id)) {
-      product = await Product.findById(id).populate('subcategoryId', 'name');
+      const candidate = await Product.findById(id).populate('subcategoryId', 'name');
+      if (candidate && (includeOrphaned || isProductInAllowedCategory(candidate, allowedCategories))) {
+        product = candidate;
+      }
     }
 
     // 2. If not found or if id is a slug/name, resolve by slug or name in strict priority order
@@ -228,10 +242,12 @@ const getProductById = async (req, res) => {
         : `^${escapedRaw}$`;
 
       const findPreferred = async (filter) => {
-        const activeMatch = await Product.findOne({ ...filter, isActive: { $ne: false } })
-          .populate('subcategoryId', 'name');
-        if (activeMatch) return activeMatch;
-        return Product.findOne(filter).populate('subcategoryId', 'name');
+        const candidates = await Product.find(filter).populate('subcategoryId', 'name');
+        const visible = includeOrphaned
+          ? candidates
+          : candidates.filter((p) => isProductInAllowedCategory(p, allowedCategories));
+        const activeMatch = visible.find((p) => p.isActive !== false);
+        return activeMatch || visible[0] || null;
       };
 
       // Priority 1: Exact slug match

@@ -381,6 +381,7 @@ const Banners = () => {
       {/* Add / Edit Banner Modal */}
       {isModalOpen && (
         <div
+          className="admin-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -390,23 +391,20 @@ const Banners = () => {
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 1100,
-            padding: 16,
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
         >
           <div
-            className="modal-content-luxury"
+            className="modal-content-luxury admin-modal-card no-scrollbar"
             style={{
               width: '100%',
               maxWidth: 720,
-              maxHeight: '90vh',
+              maxHeight: '92vh',
               overflowY: 'auto',
               background: 'var(--modal-bg, #14131D)',
               border: '1px solid var(--card-border, rgba(201, 168, 76, 0.2))',
-              borderRadius: 16,
-              padding: 28,
               boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
             }}
           >
@@ -647,7 +645,7 @@ const Banners = () => {
               </div>
 
               {/* Two Image Upload Fields: Desktop & Mobile */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16 }}>
                 {/* 1. Desktop Image Field */}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -688,7 +686,7 @@ const Banners = () => {
               </div>
 
               {/* Order & Status */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="admin-form-grid-2">
                 <div>
                   <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
                     Carousel Display Order

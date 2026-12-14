@@ -114,6 +114,7 @@ const QuickAddColorsModal = ({
   return (
     <AnimatePresence>
       <div
+        className="admin-modal-overlay"
         style={{
           position: 'fixed',
           inset: 0,
@@ -124,7 +125,6 @@ const QuickAddColorsModal = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: 20,
         }}
         onClick={onClose}
       >
@@ -134,12 +134,12 @@ const QuickAddColorsModal = ({
           exit={{ opacity: 0, scale: 0.96, y: 8 }}
           transition={{ duration: 0.2 }}
           onClick={(e) => e.stopPropagation()}
+          className="admin-modal-card-flush"
           style={{
             background: 'linear-gradient(180deg, #1C1B2B 0%, #13121E 100%)',
             width: '100%',
             maxWidth: 780,
-            maxHeight: '90vh',
-            borderRadius: 20,
+            maxHeight: '92vh',
             border: '1px solid rgba(201, 168, 76, 0.3)',
             display: 'flex',
             flexDirection: 'column',
@@ -149,8 +149,8 @@ const QuickAddColorsModal = ({
         >
           {/* Header */}
           <div
+            className="admin-modal-flush-header"
             style={{
-              padding: '20px 24px',
               borderBottom: '1px solid var(--card-border, rgba(201, 168, 76, 0.12))',
               display: 'flex',
               alignItems: 'center',

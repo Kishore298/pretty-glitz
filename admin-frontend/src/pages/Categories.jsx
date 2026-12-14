@@ -432,6 +432,7 @@ const Categories = () => {
       <AnimatePresence>
         {isModalOpen && (
           <div
+            className="admin-modal-overlay"
             style={{
               position: 'fixed',
               inset: 0,
@@ -442,7 +443,6 @@ const Categories = () => {
               alignItems: 'center',
               justifyContent: 'center',
               zIndex: 1000,
-              padding: 24,
             }}
             onClick={closeModal}
           >
@@ -452,13 +452,14 @@ const Categories = () => {
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
+              className="admin-modal-card no-scrollbar"
               style={{
                 background: 'linear-gradient(180deg, #181726 0%, #12111A 100%)',
                 border: '1px solid rgba(201, 168, 76, 0.25)',
-                borderRadius: 22,
-                padding: '32px 30px',
                 width: '100%',
                 maxWidth: 480,
+                maxHeight: '92vh',
+                overflowY: 'auto',
                 boxShadow: '0 24px 60px rgba(0,0,0,0.7)',
                 position: 'relative',
               }}
@@ -484,7 +485,7 @@ const Categories = () => {
                 <X size={16} />
               </button>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, paddingRight: 36 }}>
                 <div
                   style={{
                     width: 36,
@@ -560,7 +561,7 @@ const Categories = () => {
         onClose={() => setDeleteConfirm(null)}
         onConfirm={handleDelete}
         title="Delete Category Collection?"
-        message="Are you sure you want to remove this category? Products previously categorized under this name will remain in the catalog as unassigned."
+        message="Are you sure you want to delete this category? All products categorized under it will also be permanently removed from the catalog, Exclusive Offers, and Best Sellers."
         itemName={categories.find((c) => c._id === deleteConfirm)?.name}
         confirmText="Delete Category"
         cancelText="Keep Category"

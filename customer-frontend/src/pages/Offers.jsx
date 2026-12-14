@@ -28,7 +28,7 @@ const Offers = () => {
   const fetchOffers = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/products?isOffer=true');
+      const { data } = await api.get('/products?isOffer=true&activeOnly=true');
       setProducts(data);
     } catch (err) {
       console.error(err);

@@ -21,7 +21,6 @@ const BangleVariationManager = ({
   colorVariants = [],
   onChange,
   onUploadImage,
-  sectionStyle = {},
 }) => {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showTemplateBar, setShowTemplateBar] = useState(false);
@@ -329,7 +328,7 @@ const BangleVariationManager = ({
   const existingColorNames = colorVariants.map((c) => c.colorName);
 
   return (
-    <div style={{ ...sectionStyle, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="admin-form-section" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* ─── Top Header & Primary Action Bar ─── */}
       <div
         style={{
@@ -685,8 +684,9 @@ const BangleVariationManager = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: 10,
-                      flex: '1 1 240px',
-                      minWidth: 200,
+                      flex: '1 1 200px',
+                      minWidth: 0,
+                      maxWidth: '100%',
                     }}
                   >
                     {/* Swatch color picker input */}
@@ -710,7 +710,7 @@ const BangleVariationManager = ({
                     />
 
                     {/* Grouped Preset Dropdown using AdminDropdown */}
-                    <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <AdminDropdown
                         value={isPreset ? cVar.colorName : '__custom__'}
                         onChange={(val) => handlePresetColorSelect(cIdx, val)}

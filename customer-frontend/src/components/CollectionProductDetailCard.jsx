@@ -579,7 +579,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                         disabled={isOutOfStock}
                         onClick={() => {
                           if (!isOutOfStock) {
-                            setSelectedSize(s.size);
+                            setSelectedSize((prev) => (prev === s.size ? null : s.size));
                             setError('');
                           }
                         }}

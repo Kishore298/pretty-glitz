@@ -3,6 +3,7 @@ const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
 const Order = require('../models/Order');
 const { escapeRegex } = require('../middleware/securityMiddleware');
+const { getAllowedCategorySet, isProductInAllowedCategory } = require('../utils/categoryHelper');
 
 const GLOBAL_DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
@@ -1131,11 +1132,15 @@ const getInventoryCatalog = async ({
     ];
   }
 
-  // Fetch products matching base filters
-  const allMatching = await Product.find(query)
-    .populate('subcategoryId', 'name')
-    .sort({ order: 1, createdAt: -1 })
-    .lean();
+  // Fetch products matching base filters and restrict to existing active categories
+  const [rawMatching, allowedCategories] = await Promise.all([
+    Product.find(query)
+      .populate('subcategoryId', 'name')
+      .sort({ order: 1, createdAt: -1 })
+      .lean(),
+    getAllowedCategorySet(),
+  ]);
+  const allMatching = rawMatching.filter((prod) => isProductInAllowedCategory(prod, allowedCategories));
 
   // Compute stock health and aggregate KPIs across all matching items
   let totalProducts = 0;

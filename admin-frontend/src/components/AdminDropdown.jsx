@@ -63,8 +63,10 @@ const AdminDropdown = ({
       className={`admin-dropdown-container ${className}`}
       style={{
         position: 'relative',
-        display: 'inline-flex',
+        display: 'flex',
         alignItems: 'center',
+        minWidth: 0,
+        maxWidth: '100%',
         userSelect: 'none',
         ...style,
       }}

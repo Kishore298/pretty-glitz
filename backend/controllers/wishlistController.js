@@ -2,18 +2,22 @@ const Wishlist          = require('../models/Wishlist');
 const Product           = require('../models/Product');
 const IdempotencyRecord = require('../models/IdempotencyRecord');
 const mongoose          = require('mongoose');
+const { getAllowedCategorySet, isProductInAllowedCategory } = require('../utils/categoryHelper');
 
 // ─── GET /api/wishlist ────────────────────────────────────────────────────────
 
 const getWishlist = async (req, res) => {
   try {
-    const wishlist = await Wishlist.findOne({ userId: req.user.userId }).populate(
-      'products',
-      'name price originalPrice images inStock isActive category subcategoryId pieceCounts sizes isBestseller isOffer'
-    );
-    // Filter out inactive/deleted products transparently.
+    const [wishlist, allowedCategories] = await Promise.all([
+      Wishlist.findOne({ userId: req.user.userId }).populate(
+        'products',
+        'name price originalPrice images inStock isActive category subcategoryId pieceCounts sizes isBestseller isOffer'
+      ),
+      getAllowedCategorySet(),
+    ]);
+    // Filter out inactive/deleted products and products from deleted categories transparently.
     const activeProducts = (wishlist?.products || []).filter(
-      (p) => p && p.isActive !== false
+      (p) => p && p.isActive !== false && isProductInAllowedCategory(p, allowedCategories)
     );
     return res.status(200).json({ products: activeProducts });
   } catch (err) {

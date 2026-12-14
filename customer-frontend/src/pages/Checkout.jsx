@@ -1,6 +1,6 @@
 import React, { useContext, useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
-import { CartContext } from '../context/CartContext';
+import { CartContext, resolveCartItemPricing } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { motion } from 'framer-motion';
@@ -1250,7 +1250,7 @@ const Checkout = () => {
                       <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>Qty: {item.quantity}</p>
                     </div>
                     <div style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text)', flexShrink: 0 }}>
-                      ₹{(item.price || item.product?.price || 0) * item.quantity}
+                      ₹{(resolveCartItemPricing(item.product, item).price || item.price || item.product?.price || 0) * item.quantity}
                     </div>
                   </li>
                 ))}

@@ -2,6 +2,7 @@ const Cart              = require('../models/Cart');
 const Product           = require('../models/Product');
 const IdempotencyRecord = require('../models/IdempotencyRecord');
 const mongoose          = require('mongoose');
+const { getAllowedCategorySet, isProductInAllowedCategory } = require('../utils/categoryHelper');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -17,16 +18,57 @@ const buildVariantKey = (productId, size, pieceCount, colorVariantId = null) => 
 };
 
 /**
- * Resolve authoritative price from the database record.
- * Client-submitted prices are NEVER trusted.
+ * Resolve authoritative live unit price and originalPrice from the database record.
+ * Client-submitted or previously cached prices are NEVER trusted.
  */
-const resolvePrice = (product, pieceCount) => {
-  if (pieceCount != null && product.pieceCounts?.length > 0) {
-    const pc = product.pieceCounts.find((p) => p.count === pieceCount);
-    if (pc) return pc.price;
+const resolveItemPricing = (
+  product,
+  { pieceCount = null, colorVariantId = null, colorName = null, sizeVariantId = null, size = null } = {}
+) => {
+  if (!product) return { price: 0, originalPrice: 0 };
+
+  if (pieceCount != null && Array.isArray(product.pieceCounts) && product.pieceCounts.length > 0) {
+    const pc = product.pieceCounts.find((p) => Number(p.count) === Number(pieceCount));
+    if (pc && pc.price != null) {
+      return {
+        price: Number(pc.price),
+        originalPrice: pc.originalPrice != null ? Number(pc.originalPrice) : Number(product.originalPrice || 0),
+      };
+    }
   }
-  return product.price;
+
+  if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+    let colorVar = null;
+    if (colorVariantId) {
+      colorVar = (product.colorVariants.id && product.colorVariants.id(colorVariantId)) ||
+        product.colorVariants.find((c) => c._id?.toString() === colorVariantId.toString());
+    }
+    if (!colorVar && colorName) {
+      const targetColor = String(colorName).trim().toLowerCase();
+      colorVar = product.colorVariants.find((c) => (c.colorName || '').trim().toLowerCase() === targetColor);
+    }
+    if (colorVar && Array.isArray(colorVar.sizes) && colorVar.sizes.length > 0) {
+      const sVar = (sizeVariantId && (
+        (colorVar.sizes.id && colorVar.sizes.id(sizeVariantId)) ||
+        colorVar.sizes.find((s) => s._id?.toString() === sizeVariantId.toString())
+      )) || (size && colorVar.sizes.find((s) => s.size === size));
+      if (sVar && sVar.price != null) {
+        return {
+          price: Number(sVar.price),
+          originalPrice: sVar.originalPrice != null ? Number(sVar.originalPrice) : Number(product.originalPrice || 0),
+        };
+      }
+    }
+  }
+
+  return {
+    price: Number(product.price || 0),
+    originalPrice: Number(product.originalPrice || 0),
+  };
 };
+
+const resolvePrice = (product, pieceCount, opts = {}) =>
+  resolveItemPricing(product, { pieceCount, ...opts }).price;
 
 /**
  * Validate a product can be added to cart.
@@ -193,24 +235,68 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
 };
 
 /**
- * Filter out any orphaned cart rows whose referenced Product was deleted from DB.
- * Lazily persists pruning so future fetches stay clean without crashing clients.
+ * Filter out any orphaned cart rows whose referenced Product or Category was deleted from DB,
+ * and synchronize each item's price with the current authoritative product price in MongoDB.
  */
 const sanitizePopulatedCart = async (cartDoc) => {
   if (!cartDoc || !Array.isArray(cartDoc.items)) return cartDoc;
   const originalLen = cartDoc.items.length;
+  const allowedCategories = await getAllowedCategorySet();
   const validItems = cartDoc.items.filter(
-    (item) => item && item.product && typeof item.product === 'object' && item.product._id
+    (item) =>
+      item &&
+      item.product &&
+      typeof item.product === 'object' &&
+      item.product._id &&
+      isProductInAllowedCategory(item.product, allowedCategories)
   );
-  if (validItems.length !== originalLen && cartDoc._id) {
-    const validKeys = validItems.map((i) => i.variantKey);
-    Cart.updateOne(
-      { _id: cartDoc._id },
-      { $pull: { items: { variantKey: { $nin: validKeys } } } }
-    ).catch(() => {});
-  }
+
   const plain = typeof cartDoc.toObject === 'function' ? cartDoc.toObject() : { ...cartDoc };
-  plain.items = validItems;
+  let hasPriceMismatch = false;
+
+  const syncedItems = validItems.map((item) => {
+    const plainItem = typeof item.toObject === 'function' ? item.toObject() : { ...item };
+    const livePricing = resolveItemPricing(plainItem.product, {
+      pieceCount: plainItem.pieceCount,
+      colorVariantId: plainItem.colorVariantId,
+      colorName: plainItem.colorName,
+      sizeVariantId: plainItem.sizeVariantId,
+      size: plainItem.size,
+    });
+    if (Number(plainItem.price) !== livePricing.price) {
+      hasPriceMismatch = true;
+    }
+    plainItem.price = livePricing.price;
+    return plainItem;
+  });
+
+  if (cartDoc._id && (validItems.length !== originalLen || hasPriceMismatch)) {
+    const validKeys = syncedItems.map((i) => i.variantKey);
+    const bulkOps = [];
+    if (validItems.length !== originalLen) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: cartDoc._id },
+          update: { $pull: { items: { variantKey: { $nin: validKeys } } } },
+        },
+      });
+    }
+    if (hasPriceMismatch) {
+      for (const sItem of syncedItems) {
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: cartDoc._id, 'items.variantKey': sItem.variantKey },
+            update: { $set: { 'items.$.price': sItem.price } },
+          },
+        });
+      }
+    }
+    if (bulkOps.length > 0) {
+      Cart.bulkWrite(bulkOps).catch(() => {});
+    }
+  }
+
+  plain.items = syncedItems;
   return plain;
 };
 
@@ -255,7 +341,12 @@ const addItem = async (req, res) => {
     const effectiveSize = check.size || size;
 
     const variantKey = buildVariantKey(productId, effectiveSize, pieceCount, effectiveColorId);
-    const authPrice = check.price ?? resolvePrice(product, pieceCount);
+    const authPrice = resolvePrice(product, pieceCount, {
+      colorVariantId: effectiveColorId,
+      colorName: effectiveColorName,
+      sizeVariantId: effectiveSizeId,
+      size: effectiveSize,
+    });
     const allowedQty = check.allowedQty;
     const availableStock = check.availableStock;
 
@@ -278,7 +369,7 @@ const addItem = async (req, res) => {
         },
       },
       { returnDocument: 'after' }
-    ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
+    ).populate('items.product', POPULATE_PRODUCT_FIELDS);
 
     if (!updated) {
       // Variant doesn't exist yet — push it (guarded against duplicate variantKey).
@@ -300,7 +391,7 @@ const addItem = async (req, res) => {
           },
         },
         { returnDocument: 'after', upsert: true }
-      ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
+      ).populate('items.product', POPULATE_PRODUCT_FIELDS);
     }
 
     return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
@@ -325,7 +416,7 @@ const updateItem = async (req, res) => {
         { userId: req.user.userId },
         { $pull: { items: { variantKey } } },
         { returnDocument: 'after' }
-      ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
+      ).populate('items.product', POPULATE_PRODUCT_FIELDS);
       return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
     }
 
@@ -341,12 +432,18 @@ const updateItem = async (req, res) => {
     const finalQty = check.availableStock != null
       ? Math.min(quantity, check.availableStock)
       : quantity;
+    const authPrice = resolvePrice(product, item.pieceCount, {
+      colorVariantId: item.colorVariantId,
+      colorName: item.colorName,
+      sizeVariantId: item.sizeVariantId,
+      size: item.size,
+    });
 
     const updated = await Cart.findOneAndUpdate(
       { userId: req.user.userId, 'items.variantKey': variantKey },
-      { $set: { 'items.$.quantity': finalQty } },
+      { $set: { 'items.$.quantity': finalQty, 'items.$.price': authPrice } },
       { returnDocument: 'after' }
-    ).populate('items.product', 'name price images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants');
+    ).populate('items.product', POPULATE_PRODUCT_FIELDS);
 
     return res.status(200).json({ cart: await sanitizePopulatedCart(updated) });
   } catch (err) {
@@ -463,7 +560,12 @@ const mergeCart = async (req, res) => {
       const effectiveSize = check.size || size;
 
       const variantKey = buildVariantKey(productId, effectiveSize, pieceCount, effectiveColorId);
-      const authPrice = check.price ?? resolvePrice(product, pieceCount);
+      const authPrice = resolvePrice(product, pieceCount, {
+        colorVariantId: effectiveColorId,
+        colorName: effectiveColorName,
+        sizeVariantId: effectiveSizeId,
+        size: effectiveSize,
+      });
       const gQty = gItem.quantity || 1;
       const stockCeil = check.availableStock ?? 9999;
 
@@ -593,6 +695,14 @@ const validateCartStock = async (req, res) => {
         item.colorName
       );
 
+      const livePricing = resolveItemPricing(product, {
+        pieceCount: item.pieceCount,
+        colorVariantId: item.colorVariantId,
+        colorName: item.colorName,
+        sizeVariantId: item.sizeVariantId,
+        size: item.size,
+      });
+
       if (!check.ok) {
         results.push({
           variantKey: item.variantKey,
@@ -601,7 +711,8 @@ const validateCartStock = async (req, res) => {
           isStockTracked: check.availableStock != null,
           availableStock: check.availableStock || 0,
           allowedQty: 0,
-          currentPrice: check.price || product.price,
+          currentPrice: livePricing.price,
+          currentOriginalPrice: livePricing.originalPrice,
           reason: check.reason,
         });
         allValid = false;
@@ -621,7 +732,8 @@ const validateCartStock = async (req, res) => {
           isStockTracked: isTracked,
           availableStock: isTracked ? check.availableStock : null,
           allowedQty,
-          currentPrice: check.price || product.price,
+          currentPrice: livePricing.price,
+          currentOriginalPrice: livePricing.originalPrice,
           reason: exceedsStock ? `Only ${check.availableStock} available` : '',
         });
       }

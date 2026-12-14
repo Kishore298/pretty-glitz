@@ -2,6 +2,7 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Subcategory = require('../models/Subcategory');
 const { escapeRegex } = require('../middleware/securityMiddleware');
+const { buildCategoryMatchRegex } = require('../utils/categoryHelper');
 
 let isCategoriesSeeded = false;
 let categoryCache = null;
@@ -97,7 +98,20 @@ const getCategories = async (req, res) => {
 
 const createCategory = async (req, res) => {
   try {
-    const newCategory = new Category(req.body);
+    const trimmedName = String(req.body.name || '').trim();
+    if (!trimmedName) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+    const existing = await Category.findOne({
+      name: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
+    }).lean();
+    if (existing) {
+      return res.status(400).json({ message: 'A category with this name already exists' });
+    }
+    const newCategory = new Category({
+      ...req.body,
+      name: trimmedName,
+    });
     const saved = await newCategory.save();
     invalidateCategoryCache();
     res.json(saved);
@@ -147,10 +161,24 @@ const updateCategory = async (req, res) => {
 
 const deleteCategory = async (req, res) => {
   try {
+    const existing = await Category.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
     await Category.findByIdAndDelete(req.params.id);
+
+    const categoryRegex = buildCategoryMatchRegex(existing.name);
+    const deleteResult = categoryRegex
+      ? await Product.deleteMany({ category: { $regex: categoryRegex } })
+      : { deletedCount: 0 };
+
     invalidateCategoryCache();
-    res.json({ message: 'Category deleted' });
+    res.json({
+      message: 'Category and its products deleted',
+      deletedProductsCount: deleteResult.deletedCount || 0,
+    });
   } catch (error) {
+    console.error('[categoryController] deleteCategory error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };

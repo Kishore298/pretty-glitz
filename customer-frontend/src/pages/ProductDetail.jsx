@@ -811,9 +811,9 @@ const ProductDetail = () => {
                           key={idx}
                           type="button"
                           disabled={isOutOfStock}
-                      onClick={() => {
+                          onClick={() => {
                             if (!isOutOfStock) {
-                              setSelectedSize(s.size);
+                              setSelectedSize((prev) => (prev === s.size ? null : s.size));
                               setError('');
                             }
                           }}

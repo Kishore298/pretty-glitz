@@ -20,7 +20,7 @@ import ConfirmModal from './ConfirmModal';
 import { fastPrepareImageForUpload } from '../utils/imageDimensionHelper';
 
 const field = (label, children, hint) => (
-  <div>
+  <div style={{ minWidth: 0 }}>
     <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: 7, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
       {label}
     </label>
@@ -339,18 +339,11 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
     }
   };
 
-  const sectionStyle = {
-    background: 'var(--surface-primary, #14131E)',
-    border: '1px solid var(--card-border, rgba(201, 168, 76, 0.12))',
-    borderRadius: 16,
-    padding: '22px 24px',
-    marginBottom: 18,
-  };
-
   return (
     <AnimatePresence>
       {isOpen && (
         <div
+          className="admin-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -361,7 +354,6 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 24,
           }}
         >
           <motion.div
@@ -374,23 +366,21 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
               background: 'linear-gradient(180deg, #181726 0%, #12111A 100%)',
               width: '100%',
               maxWidth: 840,
-              maxHeight: '90vh',
+              maxHeight: '92vh',
               overflowY: 'auto',
-              borderRadius: 22,
               border: '1px solid rgba(201, 168, 76, 0.25)',
-              padding: '36px 38px',
               position: 'relative',
               boxShadow: '0 24px 60px rgba(0, 0, 0, 0.7)',
             }}
-            className="no-scrollbar"
+            className="admin-modal-card no-scrollbar"
           >
             <button
               type="button"
               onClick={onClose}
               style={{
                 position: 'absolute',
-                top: 22,
-                right: 22,
+                top: 16,
+                right: 16,
                 background: 'rgba(255, 255, 255, 0.05)',
                 border: '1px solid var(--card-border)',
                 color: 'var(--text-secondary)',
@@ -410,7 +400,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
             </button>
 
             {/* Header */}
-            <div style={{ marginBottom: 26 }}>
+            <div style={{ marginBottom: 20, paddingRight: 42 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                 <div
                   style={{
@@ -422,6 +412,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: 'var(--accent-gold)',
+                    flexShrink: 0,
                   }}
                 >
                   <Gem size={18} />
@@ -429,7 +420,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                 <h2
                   style={{
                     fontFamily: 'Outfit, sans-serif',
-                    fontSize: '1.5rem',
+                    fontSize: 'clamp(1.2rem, 3.5vw, 1.5rem)',
                     fontWeight: 800,
                     color: 'var(--text-primary)',
                     margin: 0,
@@ -439,7 +430,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                   {isEdit ? 'Edit Catalog Piece' : 'Add New Jewellery Piece'}
                 </h2>
               </div>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: 0 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', margin: 0 }}>
                 {isEdit
                   ? 'Update product pricing, gallery photos, sizes, and collection visibility'
                   : 'Add a new product with multiple angles, sizes, and stock availability'}
@@ -468,14 +459,14 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
 
             <form onSubmit={handleSubmit}>
               {/* Basic Info */}
-              <div style={sectionStyle}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 16 }}>
+              <div className="admin-form-section">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
                   <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                     1. Product Overview
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 14 }}>
+                  <div className="admin-form-grid-2 is-name-cat">
                     {field(
                       'Product Name *',
                       <input
@@ -506,84 +497,95 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                     )}
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 14 }}>
-                    {field(
-                      'Description *',
-                      <div>
-                        <textarea
-                          name="description"
-                          required
-                          rows="3"
-                          value={formData.description}
-                          onChange={handleChange}
-                          placeholder="Detailed material, craftsmanship, styling advice..."
-                          className="admin-input"
-                          style={{ resize: 'vertical' }}
-                        />
-                        <span className="form-note-hint" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4, display: 'block', lineHeight: 1.35 }}>
-                          Tip: Use separate lines, bullets (•), or "Key: Value" format (e.g. Material: Gold Plated) to automatically format specifications on the customer site.
-                        </span>
+                  {(() => {
+                    const hasSubcategoryField =
+                      /^(designer\s+)?glass\s+bangles$/i.test(formData.category || '') ||
+                      /^artificial\s+flowers$/i.test((formData.category || '').trim());
+                    const hasGiftBoxField = formData.category?.toLowerCase() === 'gift box combo';
+                    const hasRightCol = hasSubcategoryField || hasGiftBoxField;
+
+                    return (
+                      <div className={hasRightCol ? 'admin-form-grid-2 is-desc-sub' : undefined}>
+                        {field(
+                          'Description *',
+                          <div style={{ minWidth: 0 }}>
+                            <textarea
+                              name="description"
+                              required
+                              rows="3"
+                              value={formData.description}
+                              onChange={handleChange}
+                              placeholder="Detailed material, craftsmanship, styling advice..."
+                              className="admin-input"
+                              style={{ resize: 'vertical', width: '100%', boxSizing: 'border-box' }}
+                            />
+                            <span className="form-note-hint" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4, display: 'block', lineHeight: 1.35 }}>
+                              Tip: Use separate lines, bullets (•), or "Key: Value" format (e.g. Material: Gold Plated) to automatically format specifications on the customer site.
+                            </span>
+                          </div>
+                        )}
+
+                        {hasRightCol && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+                            {/* Subcategories are mandatory for Designer Glass Bangles and Artificial Flowers */}
+                            {hasSubcategoryField &&
+                              field(
+                                'Subcategory / Type *',
+                                <AdminDropdown
+                                  value={formData.subcategoryId || ''}
+                                  onChange={(val) => {
+                                    const pickedSub = subcategories.find((s) => String(s._id) === String(val));
+                                    const isFlowerCat = /^artificial\s+flowers$/i.test((formData.category || '').trim());
+                                    const allowsSizes = /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSub?.name || '').trim());
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      subcategoryId: val,
+                                      ...(isFlowerCat && !allowsSizes ? { sizes: [] } : {}),
+                                    }));
+                                  }}
+                                  placeholder="-- Choose Subcategory (Required) --"
+                                  options={[
+                                    { value: '', label: '-- Choose Subcategory (Required) --' },
+                                    ...subcategories
+                                      .filter((s) => {
+                                        if (!formData.category) return false;
+                                        const sCat = (typeof s.category === 'object' ? s.category?.name : s.category) || '';
+                                        if (/^(designer\s+)?glass\s+bangles$/i.test(formData.category)) {
+                                          return /^(designer\s+)?glass\s+bangles$/i.test(sCat);
+                                        }
+                                        if (/^artificial\s+flowers$/i.test((formData.category || '').trim())) {
+                                          return /^artificial\s+flowers$/i.test(sCat);
+                                        }
+                                        return false;
+                                      })
+                                      .map((s) => ({ value: s._id, label: s.name })),
+                                  ]}
+                                  style={{ width: '100%' }}
+                                />,
+                                'Required for Designer Glass Bangles & Artificial Flowers'
+                              )}
+
+                            {hasGiftBoxField &&
+                              field(
+                                'Combo Package Details *',
+                                <textarea
+                                  name="giftBoxDetails"
+                                  required
+                                  rows="2"
+                                  value={formData.giftBoxDetails || ''}
+                                  onChange={handleChange}
+                                  placeholder="Items included in gift hamper..."
+                                  className="admin-input"
+                                  style={{ resize: 'vertical', width: '100%', boxSizing: 'border-box' }}
+                                />
+                              )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    );
+                  })()}
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      {/* Subcategories are mandatory for Designer Glass Bangles and Artificial Flowers */}
-                      {(/^(designer\s+)?glass\s+bangles$/i.test(formData.category || '') ||
-                        /^artificial\s+flowers$/i.test((formData.category || '').trim())) &&
-                        field(
-                          'Subcategory / Type *',
-                          <AdminDropdown
-                            value={formData.subcategoryId || ''}
-                            onChange={(val) => {
-                              const pickedSub = subcategories.find((s) => String(s._id) === String(val));
-                              const isFlowerCat = /^artificial\s+flowers$/i.test((formData.category || '').trim());
-                              const allowsSizes = /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSub?.name || '').trim());
-                              setFormData((prev) => ({
-                                ...prev,
-                                subcategoryId: val,
-                                ...(isFlowerCat && !allowsSizes ? { sizes: [] } : {}),
-                              }));
-                            }}
-                            placeholder="-- Choose Subcategory (Required) --"
-                            options={[
-                              { value: '', label: '-- Choose Subcategory (Required) --' },
-                              ...subcategories
-                                .filter((s) => {
-                                  if (!formData.category) return false;
-                                  const sCat = (typeof s.category === 'object' ? s.category?.name : s.category) || '';
-                                  if (/^(designer\s+)?glass\s+bangles$/i.test(formData.category)) {
-                                    return /^(designer\s+)?glass\s+bangles$/i.test(sCat);
-                                  }
-                                  if (/^artificial\s+flowers$/i.test((formData.category || '').trim())) {
-                                    return /^artificial\s+flowers$/i.test(sCat);
-                                  }
-                                  return false;
-                                })
-                                .map((s) => ({ value: s._id, label: s.name })),
-                            ]}
-                            style={{ width: '100%' }}
-                          />,
-                          'Required for Designer Glass Bangles & Artificial Flowers'
-                        )}
-
-                      {formData.category?.toLowerCase() === 'gift box combo' &&
-                        field(
-                          'Combo Package Details *',
-                          <textarea
-                            name="giftBoxDetails"
-                            required
-                            rows="2"
-                            value={formData.giftBoxDetails || ''}
-                            onChange={handleChange}
-                            placeholder="Items included in gift hamper..."
-                            className="admin-input"
-                            style={{ resize: 'vertical' }}
-                          />
-                        )}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
+                  <div className="admin-form-grid-prices">
                     {field(
                       'Selling Price (₹) *',
                       <input
@@ -663,7 +665,6 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                     setFormData((prev) => ({ ...prev, colorVariants: newVariants }))
                   }
                   onUploadImage={handleColorImageUpload}
-                  sectionStyle={sectionStyle}
                 />
               )}
 
@@ -682,7 +683,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
 
                 if (showSizeInventory) {
                   return (
-                    <div style={{ ...sectionStyle, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div className="admin-form-section" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                         <div>
                           <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
@@ -745,7 +746,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                         </div>
                       )}
 
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))', gap: 10 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 245px), 1fr))', gap: 10 }}>
                         {(formData.sizes || []).map((sizeObj, idx) => (
                           <div
                             key={idx}
@@ -803,8 +804,8 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
 
                 if (!isGlassBangles) {
                   return (
-                    <div style={{ ...sectionStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, padding: '16px 20px' }}>
-                      <div>
+                    <div className="admin-form-section" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                      <div style={{ minWidth: 0, flex: '1 1 220px' }}>
                         <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
                           2. Product Stock Availability
                         </span>
@@ -814,7 +815,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                             : 'Toggle availability and optionally set stock count for this piece.'}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Stock Qty:</span>
                           <input
@@ -847,7 +848,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
               })()}
 
               {/* Product Gallery Images */}
-              <div style={sectionStyle}>
+              <div className="admin-form-section">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                   <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                     3. Showcase Photography Gallery
@@ -1015,11 +1016,11 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
               </div>
 
               {/* Status & Display Badges Settings */}
-              <div style={sectionStyle}>
+              <div className="admin-form-section">
                 <span style={{ display: 'block', fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 14 }}>
                   4. Visibility & Stock Badges
                 </span>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+                <div className="admin-form-grid-badges">
                   {[
                     {
                       name: 'isBestseller',

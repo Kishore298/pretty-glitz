@@ -419,7 +419,10 @@ export const CartProvider = ({ children }) => {
   // ── getCartTotal / getCartCount ───────────────────────────────────────────────
 
   const getCartTotal = useCallback(() =>
-    cartItems.reduce((sum, i) => sum + ((i.price || i.product?.price || 0) * i.quantity), 0),
+    cartItems.reduce((sum, i) => {
+      const liveUnit = resolveCartItemPricing(i.product, i).price;
+      return sum + ((liveUnit || i.price || i.product?.price || 0) * i.quantity);
+    }, 0),
     [cartItems]);
 
   const getCartCount = useCallback(() =>
@@ -484,17 +487,19 @@ export const CartProvider = ({ children }) => {
     syncedRef.current = false;
   }, []);
 
-  // ── Dynamic live stock validation against server database ──────────────────
+  // ── Dynamic live stock & price validation against server database ──────────
   const validateCartStock = useCallback(async () => {
-    if (!cartItems || cartItems.length === 0) {
+    const currentItems = cartItemsRef.current || [];
+    if (currentItems.length === 0) {
       return { isValid: true, items: [] };
     }
 
     try {
-      const payload = cartItems.map((item) => ({
+      const payload = currentItems.map((item) => ({
         variantKey: item.variantKey,
         productId: toProductId(item.product),
         size: item.size,
+        pieceCount: item.pieceCount,
         colorVariantId: item.colorVariantId,
         colorName: item.colorName,
         sizeVariantId: item.sizeVariantId,
@@ -504,7 +509,8 @@ export const CartProvider = ({ children }) => {
       const { data } = await api.post('/cart/validate', { items: payload });
       if (data && Array.isArray(data.items)) {
         setCartItems((prev) => {
-          return prev.map((localItem) => {
+          let changed = false;
+          const next = prev.map((localItem) => {
             const serverCheck = data.items.find((si) => si.variantKey === localItem.variantKey);
             if (!serverCheck) return localItem;
 
@@ -515,8 +521,40 @@ export const CartProvider = ({ children }) => {
               }
             }
 
+            const hasServerPrice = typeof serverCheck.currentPrice === 'number' && serverCheck.currentPrice > 0;
+            const nextPrice = hasServerPrice ? serverCheck.currentPrice : localItem.price;
+            const nextOrigPrice = typeof serverCheck.currentOriginalPrice === 'number'
+              ? serverCheck.currentOriginalPrice
+              : localItem.product?.originalPrice;
+
+            const prevStatus = localItem.stockStatus || {};
+            const statusChanged =
+              prevStatus.isAvailable !== serverCheck.isAvailable ||
+              prevStatus.isStockTracked !== serverCheck.isStockTracked ||
+              prevStatus.availableStock !== serverCheck.availableStock ||
+              prevStatus.reason !== serverCheck.reason;
+
+            const priceChanged =
+              Number(localItem.price) !== Number(nextPrice) ||
+              (localItem.product && hasServerPrice && Number(localItem.product.price) !== Number(nextPrice) && localItem.pieceCount == null);
+
+            if (updatedQty === localItem.quantity && !statusChanged && !priceChanged) {
+              return localItem;
+            }
+            changed = true;
+
+            const updatedProduct = localItem.product && typeof localItem.product === 'object'
+              ? {
+                  ...localItem.product,
+                  ...(hasServerPrice && localItem.pieceCount == null ? { price: nextPrice } : {}),
+                  ...(nextOrigPrice !== undefined ? { originalPrice: nextOrigPrice } : {}),
+                }
+              : localItem.product;
+
             return {
               ...localItem,
+              product: updatedProduct,
+              price: nextPrice,
               quantity: updatedQty,
               stockStatus: {
                 isAvailable: serverCheck.isAvailable,
@@ -526,6 +564,7 @@ export const CartProvider = ({ children }) => {
               },
             };
           });
+          return changed ? next : prev;
         });
       }
       return data;
@@ -533,7 +572,7 @@ export const CartProvider = ({ children }) => {
       console.warn('[cart] validateCartStock error:', err.message);
       return { isValid: true, items: [] };
     }
-  }, [cartItems]);
+  }, []);
 
   // Initial cart stock validation on mount
   useEffect(() => {
@@ -576,8 +615,48 @@ export const useCart = () => useContext(CartContext);
 // ── Internal helper ───────────────────────────────────────────────────────────
 
 /**
+ * Resolve the authoritative unit price and originalPrice from a populated product + variant info,
+ * preventing stale cached cart item prices from persisting when an admin edits a product price.
+ */
+export function resolveCartItemPricing(product, item = {}) {
+  if (!product || typeof product !== 'object') {
+    return { price: Number(item?.price || 0), originalPrice: 0 };
+  }
+  if (item?.pieceCount != null && Array.isArray(product.pieceCounts) && product.pieceCounts.length > 0) {
+    const pc = product.pieceCounts.find((p) => Number(p.count) === Number(item.pieceCount));
+    if (pc && pc.price != null) {
+      return {
+        price: Number(pc.price),
+        originalPrice: pc.originalPrice != null ? Number(pc.originalPrice) : Number(product.originalPrice || 0),
+      };
+    }
+  }
+  if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+    const cVar = product.colorVariants.find(
+      (cv) =>
+        (item?.colorVariantId && cv._id?.toString() === item.colorVariantId?.toString()) ||
+        (item?.colorName && (cv.colorName || '').trim().toLowerCase() === item.colorName.trim().toLowerCase())
+    );
+    if (cVar && Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+      const sVar = (item?.sizeVariantId && cVar.sizes.find((s) => s._id?.toString() === item.sizeVariantId?.toString())) ||
+        (item?.size && cVar.sizes.find((s) => s.size === item.size));
+      if (sVar && sVar.price != null) {
+        return {
+          price: Number(sVar.price),
+          originalPrice: sVar.originalPrice != null ? Number(sVar.originalPrice) : Number(product.originalPrice || 0),
+        };
+      }
+    }
+  }
+  return {
+    price: Number(product.price ?? item?.price ?? 0),
+    originalPrice: Number(product.originalPrice || 0),
+  };
+}
+
+/**
  * Map server cart items to the local format expected by CartContext consumers.
- * Normalises variantKey so all cart operations remain consistent.
+ * Normalises variantKey and resolves live price so all cart operations stay up to date.
  */
 function _mapServerItems(serverItems) {
   return (serverItems || [])
@@ -589,6 +668,7 @@ function _mapServerItems(serverItems) {
           (item.colorName && (cv.colorName || '').trim().toLowerCase() === item.colorName.trim().toLowerCase())
       );
       const colorVariantImage = cVar?.images?.[0]?.url || item.colorVariantImage || null;
+      const livePricing = resolveCartItemPricing(item.product, item);
       return {
         product:        item.product,
         variantKey:     item.variantKey,
@@ -599,7 +679,7 @@ function _mapServerItems(serverItems) {
         size:           item.size,
         pieceCount:     item.pieceCount,
         quantity:       item.quantity,
-        price:          item.price,
+        price:          livePricing.price || item.price,
       };
     });
 }

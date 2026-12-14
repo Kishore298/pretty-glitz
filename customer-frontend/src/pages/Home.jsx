@@ -77,12 +77,12 @@ const Home = () => {
   const fetchBestsellers = async () => {
     setLoadingBestsellers(true);
     try {
-      const { data } = await api.get('/products?isBestseller=true');
+      const { data } = await api.get('/products?isBestseller=true&activeOnly=true');
       if (Array.isArray(data) && data.length > 0) {
         setBestsellers(data);
       } else {
         // Fallback to active products if none are explicitly tagged as bestseller
-        const fallback = await api.get('/products');
+        const fallback = await api.get('/products?activeOnly=true');
         if (Array.isArray(fallback.data) && fallback.data.length > 0) {
           setBestsellers(fallback.data.slice(0, 8));
         } else {
@@ -92,7 +92,7 @@ const Home = () => {
     } catch (err) {
       console.error('Error fetching bestsellers:', err);
       try {
-        const fallback = await api.get('/products');
+        const fallback = await api.get('/products?activeOnly=true');
         if (Array.isArray(fallback.data)) {
           setBestsellers(fallback.data.slice(0, 8));
         }
@@ -107,7 +107,7 @@ const Home = () => {
   const fetchOffers = async () => {
     setLoadingOffers(true);
     try {
-      const { data } = await api.get('/products?isOffer=true');
+      const { data } = await api.get('/products?isOffer=true&activeOnly=true');
       setOffers(Array.isArray(data) ? data.slice(0, 4) : []);
     } catch (err) {
       console.error(err);

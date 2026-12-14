@@ -39,7 +39,7 @@ const Search = () => {
   const fetchResults = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/products');
+      const { data } = await api.get('/products?activeOnly=true');
       const lowerQuery = query.toLowerCase();
       
       // If the query is just "offers", simulate an offers fetch

@@ -571,36 +571,36 @@ const Testimonials = () => {
       {/* ── Add / Edit Modal ──────────────────────────────────── */}
       <AnimatePresence>
         {isModalOpen && (
-          <div style={{
+          <div className="admin-modal-overlay" style={{
             position: 'fixed', inset: 0,
             background: 'rgba(0,0,0,0.75)',
             backdropFilter: 'blur(6px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 1000, padding: 20
+            zIndex: 1000,
           }}>
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="admin-modal-card-flush no-scrollbar"
               style={{
                 background: 'var(--surface-primary)',
                 border: '1px solid var(--card-border)',
-                borderRadius: 20,
                 width: '100%',
                 maxWidth: 540,
-                maxHeight: '90vh',
+                maxHeight: '92vh',
                 overflowY: 'auto',
                 boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
                 position: 'relative'
               }}
             >
               {/* Modal Header */}
-              <div style={{
-                padding: '24px 28px 18px',
+              <div className="admin-modal-flush-header" style={{
                 borderBottom: '1px solid var(--card-border)',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between'
+                justifyContent: 'space-between',
+                gap: 12,
               }}>
                 <div>
                   <h2 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
@@ -620,10 +620,10 @@ const Testimonials = () => {
               </div>
 
               {/* Modal Form */}
-              <form onSubmit={handleSubmit} style={{ padding: '24px 28px' }}>
+              <form onSubmit={handleSubmit} className="admin-modal-flush-body">
                 
                 {/* Customer Name & Location */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 18 }}>
+                <div className="admin-form-grid-2" style={{ marginBottom: 18 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
                       Customer Name *

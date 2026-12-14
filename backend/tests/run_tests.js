@@ -21,6 +21,12 @@ const {
   lookupPincodeAndShipping,
 } = require('../services/shippingService');
 
+const {
+  isDesignerGlassBanglesName,
+  buildCategoryMatchRegex,
+  isProductInAllowedCategory,
+} = require('../utils/categoryHelper');
+
 const runTests = async () => {
   console.log('Running PrettyGlitz backend media storage & migration tests...');
 
@@ -189,7 +195,24 @@ const runTests = async () => {
     assert.strictEqual(hasTtl, true, `Missing TTL index on ${model.modelName}.${field}`);
   }
 
-  console.log('All backend tests (media storage, migration, pincode shipping, and DB TTL schemas) passed!');
+  // 7. Category orphan protection & alias matching tests
+  assert.strictEqual(isDesignerGlassBanglesName('Designer Glass Bangles'), true);
+  assert.strictEqual(isDesignerGlassBanglesName('Glass Bangles'), true);
+  assert.strictEqual(isDesignerGlassBanglesName('Wedding Bangles'), false);
+
+  const dgbRegex = buildCategoryMatchRegex('Designer Glass Bangles');
+  assert.strictEqual(dgbRegex.test('Glass Bangles'), true);
+  assert.strictEqual(dgbRegex.test('Designer Glass Bangles'), true);
+  assert.strictEqual(dgbRegex.test('Wedding Bangles'), false);
+
+  const allowedSet = new Set(['designer glass bangles', 'glass bangles', 'bangles', 'jumkhas']);
+  assert.strictEqual(isProductInAllowedCategory({ category: 'Jumkhas' }, allowedSet), true);
+  assert.strictEqual(isProductInAllowedCategory({ category: 'Glass Bangles' }, allowedSet), true);
+  assert.strictEqual(isProductInAllowedCategory({ category: 'Artificial Flowers' }, allowedSet), false);
+  assert.strictEqual(isProductInAllowedCategory({ category: 'Kids Collections' }, allowedSet), false);
+  assert.strictEqual(isProductInAllowedCategory(null, allowedSet), false);
+
+  console.log('All backend tests (media storage, migration, pincode shipping, DB TTL schemas, and category helpers) passed!');
 };
 
 runTests().catch((err) => {

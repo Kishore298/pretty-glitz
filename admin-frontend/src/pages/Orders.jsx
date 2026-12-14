@@ -940,6 +940,7 @@ const Orders = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={closeOrderModal}
+            className="admin-modal-overlay"
             style={{
               position: 'fixed',
               inset: 0,
@@ -950,7 +951,6 @@ const Orders = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '16px',
               overflowY: 'auto',
             }}
           >
@@ -961,6 +961,7 @@ const Orders = () => {
               exit={{ opacity: 0, scale: 0.96, y: 14 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
+              className="admin-modal-card no-scrollbar"
               style={{
                 width: '100%',
                 maxWidth: 960,
@@ -968,8 +969,6 @@ const Orders = () => {
                 overflowY: 'auto',
                 background: 'var(--surface-primary, #14131E)',
                 border: '1px solid rgba(201, 168, 76, 0.28)',
-                borderRadius: 22,
-                padding: '24px 26px',
                 boxShadow: '0 28px 70px rgba(0, 0, 0, 0.7)',
                 display: 'flex',
                 flexDirection: 'column',

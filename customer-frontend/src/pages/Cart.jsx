@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CartContext, resolveStock } from '../context/CartContext';
+import { CartContext, resolveStock, resolveCartItemPricing } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -396,21 +396,28 @@ const Cart = () => {
                               {formatProductName(item.product.name)}
                             </Link>
 
-                            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
-                                ₹{item.price || item.product.price}
-                              </span>
-                              {item.product.originalPrice && item.product.originalPrice > (item.price || item.product.price) && (
-                                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
-                                  ₹{item.product.originalPrice}
-                                </span>
-                              )}
-                              {(item.colorName || item.size || packagingLabel) && (
-                                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '1px 5px', borderRadius: 4, whiteSpace: 'nowrap' }}>
-                                  {[item.colorName, item.size ? `Size ${item.size}` : null, packagingLabel].filter(Boolean).join(' • ')}
-                                </span>
-                              )}
-                            </div>
+                            {(() => {
+                              const livePricing = resolveCartItemPricing(item.product, item);
+                              const displayPrice = livePricing.price || item.price || item.product.price;
+                              const displayOriginalPrice = livePricing.originalPrice || item.product.originalPrice;
+                              return (
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>
+                                    ₹{displayPrice}
+                                  </span>
+                                  {displayOriginalPrice > displayPrice && (
+                                    <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
+                                      ₹{displayOriginalPrice}
+                                    </span>
+                                  )}
+                                  {(item.colorName || item.size || packagingLabel) && (
+                                    <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '1px 5px', borderRadius: 4, whiteSpace: 'nowrap' }}>
+                                      {[item.colorName, item.size ? `Size ${item.size}` : null, packagingLabel].filter(Boolean).join(' • ')}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           {/* Right: Quantity Stepper & Remove Trash Button */}
