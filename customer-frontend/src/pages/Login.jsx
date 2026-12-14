@@ -216,7 +216,7 @@ const Login = () => {
                 ? 'Customer Login'
                 : step === 'otp'
                 ? 'Verify WhatsApp OTP'
-                : 'Your Full Name'}
+                : 'Enter Your Name'}
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: 0, lineHeight: 1.5 }}>
               {step === 'phone'
@@ -543,7 +543,7 @@ const Login = () => {
                       marginBottom: 6,
                     }}
                   >
-                    Full Name *
+                    Enter Your Name *
                   </label>
                   <input
                     type="text"
@@ -552,7 +552,7 @@ const Login = () => {
                     maxLength={80}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your full name"
+                    placeholder="Enter your name"
                     style={{
                       width: '100%',
                       background: 'var(--bg-main)',

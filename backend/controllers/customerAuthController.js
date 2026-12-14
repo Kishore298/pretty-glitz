@@ -194,7 +194,8 @@ const verifyOtp = async (req, res) => {
 
 const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password');
+    const customerId = req.user?.userId || req.user?._id;
+    const user = await User.findById(customerId).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
     return res.status(200).json({ user: sanitizeUser(user) });
   } catch (err) {
@@ -209,13 +210,14 @@ const updateProfile = async (req, res) => {
   try {
     const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
     if (rawName.length < 2 || rawName.length > 80) {
-      return res.status(400).json({ message: 'Please enter a valid full name (at least 2 characters).' });
+      return res.status(400).json({ message: 'Please enter your name (at least 2 characters).' });
     }
     if (rawName.toLowerCase() === 'customer') {
       return res.status(400).json({ message: 'Please enter your actual name.' });
     }
 
-    const user = await User.findById(req.user._id).select('-password');
+    const customerId = req.user?.userId || req.user?._id;
+    const user = await User.findById(customerId).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     user.name = rawName;

@@ -517,13 +517,13 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
                     marginBottom: 6,
                   }}
                 >
-                  Full Name
+                  Enter Your Name
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter your full name"
+                  placeholder="Enter your name"
                   autoFocus
                   required
                   style={{
