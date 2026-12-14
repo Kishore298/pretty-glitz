@@ -70,8 +70,13 @@ const paymentTransactionSchema = new mongoose.Schema(
       address: { type: String, required: true, trim: true },
       city: { type: String, default: '', trim: true },
       state: { type: String, default: '', trim: true },
+      country: { type: String, default: 'India', trim: true },
       pincode: { type: String, default: '', trim: true },
       notes: { type: String, default: '', trim: true },
+    },
+    isInternationalShipping: {
+      type: Boolean,
+      default: false,
     },
     items: {
       type: [paymentItemSnapshotSchema],

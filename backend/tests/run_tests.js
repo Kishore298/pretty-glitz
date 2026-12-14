@@ -27,6 +27,14 @@ const {
   isProductInAllowedCategory,
 } = require('../utils/categoryHelper');
 
+const {
+  isIndiaCountry,
+  normalizeCustomerMobile,
+  isValidCanonicalMobile,
+  toWhatsAppDigits,
+  formatDisplayPhone,
+} = require('../utils/phoneHelper');
+
 const runTests = async () => {
   console.log('Running PrettyGlitz backend media storage & migration tests...');
 
@@ -212,7 +220,36 @@ const runTests = async () => {
   assert.strictEqual(isProductInAllowedCategory({ category: 'Kids Collections' }, allowedSet), false);
   assert.strictEqual(isProductInAllowedCategory(null, allowedSet), false);
 
-  console.log('All backend tests (media storage, migration, pincode shipping, DB TTL schemas, and category helpers) passed!');
+  // 8. International WhatsApp phone normalization & country checks
+  assert.strictEqual(isIndiaCountry('India'), true);
+  assert.strictEqual(isIndiaCountry('india '), true);
+  assert.strictEqual(isIndiaCountry('United States'), false);
+  assert.strictEqual(isIndiaCountry('UAE'), false);
+
+  assert.strictEqual(normalizeCustomerMobile('9876543210', '+91'), '9876543210');
+  assert.strictEqual(normalizeCustomerMobile('06374418536'), '6374418536');
+  assert.strictEqual(normalizeCustomerMobile(' 0 63744-18536 '), '6374418536');
+  assert.strictEqual(normalizeCustomerMobile('+91 063744 18536'), '6374418536');
+  assert.strictEqual(normalizeCustomerMobile('00 91 63744 18536'), '6374418536');
+  assert.strictEqual(normalizeCustomerMobile('+91 9876543210'), '9876543210');
+  assert.strictEqual(normalizeCustomerMobile('09876543210', '+91'), '9876543210');
+  assert.strictEqual(normalizeCustomerMobile('501234567', '+971'), '+971501234567');
+  assert.strictEqual(normalizeCustomerMobile('050 123 4567', '', 'United Arab Emirates'), '+971501234567');
+  assert.strictEqual(normalizeCustomerMobile('(415) 555-2671', '', 'United States'), '+14155552671');
+  assert.strictEqual(normalizeCustomerMobile('+44 07700 900123'), '+447700900123');
+  assert.strictEqual(normalizeCustomerMobile('001 (415) 555-2671'), '+14155552671');
+  assert.strictEqual(normalizeCustomerMobile('07700900123', '+44'), '+447700900123');
+  assert.strictEqual(normalizeCustomerMobile('+14155552671'), '+14155552671');
+  assert.strictEqual(isValidCanonicalMobile('9876543210'), true);
+  assert.strictEqual(isValidCanonicalMobile('+14155552671'), true);
+  assert.strictEqual(isValidCanonicalMobile('12345'), false);
+
+  assert.strictEqual(toWhatsAppDigits('9876543210'), '919876543210');
+  assert.strictEqual(toWhatsAppDigits('+971501234567'), '971501234567');
+  assert.strictEqual(formatDisplayPhone('+14155552671'), '+14155552671');
+  assert.strictEqual(formatDisplayPhone('9876543210'), '+91 98765 43210');
+
+  console.log('All backend tests (media storage, migration, pincode shipping, DB TTL schemas, category helpers, and international phone/country helpers) passed!');
 };
 
 runTests().catch((err) => {

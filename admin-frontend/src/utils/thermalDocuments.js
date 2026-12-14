@@ -206,10 +206,24 @@ export const formatReadableStatus = (status) => {
   return map[status] || status || 'Confirmed';
 };
 
+const isIndiaAddrCountry = (country) => {
+  const norm = String(country || 'India').trim().toLowerCase();
+  return !norm || norm === 'india' || norm === 'in' || norm === 'bharat' || norm === 'republic of india';
+};
+
 const formatMobile10 = (mobile) => {
-  const digits = String(mobile || '').replace(/\D/g, '').slice(-10);
+  const raw = String(mobile || '').trim();
+  if (!raw) return '—';
+  if (/^[6-9]\d{9}$/.test(raw)) {
+    return `+91 ${raw.slice(0, 5)} ${raw.slice(5)}`;
+  }
+  if (raw.startsWith('+')) return raw;
+  const digits = raw.replace(/\D/g, '');
   if (!digits) return '—';
-  return digits.length === 10 ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : `+91 ${digits}`;
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2))) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  return digits.length === 10 ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : `+${digits}`;
 };
 
 const formatItemVariantLine = (item) => {
@@ -450,9 +464,13 @@ export const renderThermalInvoiceCanvas = async (order, senderOverride = null) =
     if (!dryRun) ctx.fillText(`Ph: ${formatMobile10(order.customer?.mobile)}`, MARGIN_X, y + 20);
     y += 28;
 
+    const countryStr = (order.customer?.country || 'India').trim();
+    const isIntl = Boolean(order.isInternationalShipping || !isIndiaAddrCountry(countryStr));
     const fullAddr = [
       order.customer?.address,
-      [order.customer?.city, order.customer?.pincode].filter(Boolean).join(' – '),
+      [order.customer?.city, order.customer?.state, isIntl ? countryStr : '', order.customer?.pincode]
+        .filter(Boolean)
+        .join(' – '),
     ]
       .filter(Boolean)
       .join(', ');
@@ -550,11 +568,17 @@ export const renderThermalInvoiceCanvas = async (order, senderOverride = null) =
     y += 32;
 
     if (!dryRun) {
+      const isIntlShip = Boolean(order.isInternationalShipping || !isIndiaAddrCountry(order.customer?.country));
       ctx.textAlign = 'left';
-      ctx.fillText('Shipping & Packaging', MARGIN_X, y + 20);
+      ctx.fillText(isIntlShip ? 'International Shipping' : 'Shipping & Packaging', MARGIN_X, y + 20);
       ctx.textAlign = 'right';
       ctx.font = `700 22px ${FONT_SANS}`;
-      ctx.fillText(shippingAmt > 0 ? formatInr(shippingAmt) : 'FREE', MARGIN_X + CONTENT_W, y + 20);
+      const shipValText = shippingAmt > 0
+        ? formatInr(shippingAmt)
+        : isIntlShip
+        ? 'Calc. on WhatsApp'
+        : 'FREE';
+      ctx.fillText(shipValText, MARGIN_X + CONTENT_W, y + 20);
     }
     y += 40;
 
@@ -759,10 +783,18 @@ export const renderThermalShippingLabelCanvas = async (order, senderOverride = n
       y += 33;
     }
 
-    // Prominent City + PIN box + Mobile
+    // Prominent City + Country + PIN box + Mobile
     const cityStr = (order.customer?.city || '').trim();
     const pinStr = (order.customer?.pincode || '').trim();
-    const cityPinText = [cityStr, pinStr ? `PIN: ${pinStr}` : ''].filter(Boolean).join('   •   ');
+    const labelCountry = (order.customer?.country || 'India').trim();
+    const isIntlLabel = Boolean(order.isInternationalShipping || !isIndiaAddrCountry(labelCountry));
+    const cityPinText = [
+      cityStr,
+      isIntlLabel ? labelCountry : '',
+      pinStr ? `${isIntlLabel ? 'ZIP' : 'PIN'}: ${pinStr}` : '',
+    ]
+      .filter(Boolean)
+      .join('   •   ');
     if (cityPinText) {
       y += 6;
       ctx.font = `900 28px ${FONT_SANS}`;

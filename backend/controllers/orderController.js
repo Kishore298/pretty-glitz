@@ -10,6 +10,7 @@ const { emitToAdmin } = require('../config/socket');
 const whatsappService = require('../services/whatsappService');
 const jwt = require('jsonwebtoken');
 const { escapeRegex } = require('../middleware/securityMiddleware');
+const { normalizeCustomerMobile, buildMobileLookupVariants } = require('../utils/phoneHelper');
 
 // Helper: Safely extract customer userId from optional authorization header
 const extractUserId = (req) => {
@@ -148,8 +149,8 @@ const isOrderOwnedByCustomer = (order, reqUser) => {
   if (reqUserId && orderUserId && reqUserId === orderUserId) {
     return true;
   }
-  const reqMobile = String(reqUser.mobile || '').replace(/\D/g, '').slice(-10);
-  const orderMobile = String(order.customer?.mobile || '').replace(/\D/g, '').slice(-10);
+  const reqMobile = normalizeCustomerMobile(reqUser.mobile || '') || String(reqUser.mobile || '').trim();
+  const orderMobile = normalizeCustomerMobile(order.customer?.mobile || '') || String(order.customer?.mobile || '').trim();
   if (reqMobile && orderMobile && reqMobile === orderMobile) {
     return true;
   }
@@ -330,12 +331,13 @@ const checkAndUpdateOutOfStock = async (productId) => {
 const getMyOrders = async (req, res) => {
   try {
     const userId = req.user?.userId || extractUserId(req);
-    const cleanMobile = String(req.user?.mobile || '').replace(/\D/g, '').slice(-10);
+    const cleanMobile = normalizeCustomerMobile(req.user?.mobile || '');
     if (!userId) {
       return res.status(401).json({ message: 'Authentication required to view orders.' });
     }
-    const query = cleanMobile
-      ? { $or: [{ userId }, { 'customer.mobile': cleanMobile }, { 'customer.mobile': `+91${cleanMobile}` }] }
+    const mobileVariants = buildMobileLookupVariants(cleanMobile);
+    const query = mobileVariants.length > 0
+      ? { $or: [{ userId }, { 'customer.mobile': { $in: mobileVariants } }] }
       : { userId };
     const orders = await Order.find(query).sort({ createdAt: -1 }).lean();
     return res.status(200).json({ orders });

@@ -10,8 +10,10 @@ import { ShieldCheck, BellRing, Truck, AlertCircle, MapPin, Plus, CreditCard, Lo
 import api from '../utils/api';
 import AddressModal from '../components/AddressModal';
 import AddressCard from '../components/AddressCard';
+import CountrySelectField from '../components/CountrySelectField';
 import { goBackInApp } from '../utils/navigationHelper';
 import { formatProductName } from '../utils/formatHelper';
+import { isIndiaCountry, validateCheckoutPhone, toE164Plus } from '../utils/countryPhoneHelper';
 
 const loadRazorpayScript = () =>
   new Promise((resolve) => {
@@ -45,9 +47,11 @@ const Checkout = () => {
     address: '',
     city: '',
     state: 'Tamil Nadu',
+    country: 'India',
     pincode: '',
     notes: '',
   });
+  const [intlShippingAgreed, setIntlShippingAgreed] = useState(false);
 
   // Saved address selection & management state
   const [addresses, setAddresses] = useState([]);
@@ -56,7 +60,6 @@ const Checkout = () => {
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [saveAddressToProfile, setSaveAddressToProfile] = useState(true);
-  const [setAsDefault, setSetAsDefault] = useState(false);
 
   const fetchAddresses = useCallback(async () => {
     if (!user) return;
@@ -77,6 +80,7 @@ const Checkout = () => {
             address: defaultAddr.addressLine || defaultAddr.address || '',
             city: defaultAddr.city || '',
             state: defaultAddr.state || 'Tamil Nadu',
+            country: defaultAddr.country || 'India',
             pincode: defaultAddr.pincode || '',
           }));
         } else {
@@ -107,8 +111,10 @@ const Checkout = () => {
       address: addr.addressLine || addr.address || '',
       city: addr.city || '',
       state: addr.state || 'Tamil Nadu',
+      country: addr.country || 'India',
       pincode: addr.pincode || '',
     }));
+    setIntlShippingAgreed(false);
   };
 
   const handleSetDefaultAddress = async (addr) => {
@@ -173,12 +179,27 @@ const Checkout = () => {
     [cartItems]
   );
 
+  const isInternationalOrder = !isIndiaCountry(formData.country);
   const subtotalAmount = getCartTotal();
-  const effectiveShipping = shippingInfo.valid ? shippingInfo.charge : 0;
+  const effectiveShipping = !isInternationalOrder && shippingInfo.valid ? shippingInfo.charge : 0;
   const totalPayableAmount = subtotalAmount + effectiveShipping;
 
-  // Lookup India Post PIN code rate automatically whenever 6-digit pincode changes
+  // Lookup India Post PIN code rate automatically for India; bypass for international destinations
   useEffect(() => {
+    if (isInternationalOrder) {
+      pincodeSeqRef.current += 1;
+      setShippingInfo({
+        loading: false,
+        valid: true,
+        charge: 0,
+        state: '',
+        district: '',
+        zoneLabel: 'International (Calculated on WhatsApp)',
+        error: '',
+      });
+      return undefined;
+    }
+
     const cleanPin = String(formData.pincode || '').replace(/\D/g, '').trim();
     if (cleanPin.length !== 6) {
       pincodeSeqRef.current += 1;
@@ -242,7 +263,7 @@ const Checkout = () => {
     }, 220);
 
     return () => clearTimeout(timer);
-  }, [formData.pincode]);
+  }, [formData.pincode, isInternationalOrder]);
 
   const completePaidOrderUI = useCallback(
     ({ orderId, paymentId, amountPaid }) => {
@@ -256,6 +277,18 @@ const Checkout = () => {
       if (!orderCartClearedRef.current) {
         orderCartClearedRef.current = true;
         clearCart({ reason: 'order_placed', orderId });
+        if (addresses.length === 0 && saveAddressToProfile && formData.address?.trim() && formData.city?.trim()) {
+          api.post('/customer/addresses', {
+            name: formData.name?.trim(),
+            mobile: validateCheckoutPhone(formData.mobile, formData.country).formatted || formData.mobile?.trim(),
+            addressLine: formData.address.trim(),
+            city: formData.city.trim(),
+            state: formData.state?.trim() || '',
+            country: formData.country?.trim() || 'India',
+            pincode: formData.pincode?.trim() || '',
+            isDefault: true,
+          }).catch(() => {});
+        }
       }
 
       import('../firebase')
@@ -267,7 +300,7 @@ const Checkout = () => {
       setOrderConfirmed(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [clearCart, formData.mobile, totalPayableAmount]
+    [clearCart, addresses.length, saveAddressToProfile, formData, totalPayableAmount]
   );
 
   // Preload Razorpay script cleanly when checkout mounts
@@ -302,8 +335,22 @@ const Checkout = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'country') {
+      const nextIntl = !isIndiaCountry(value);
+      setIntlShippingAgreed(false);
+      setFormData((prev) => ({
+        ...prev,
+        country: value,
+        state: nextIntl ? (prev.state === 'Tamil Nadu' ? '' : prev.state) : (prev.state || 'Tamil Nadu'),
+        pincode: nextIntl ? prev.pincode : prev.pincode.replace(/\D/g, '').slice(0, 6),
+      }));
+      return;
+    }
     if (name === 'pincode') {
-      setFormData((prev) => ({ ...prev, pincode: value.replace(/\D/g, '').slice(0, 6) }));
+      setFormData((prev) => ({
+        ...prev,
+        pincode: isInternationalOrder ? value.slice(0, 12) : value.replace(/\D/g, '').slice(0, 6),
+      }));
       return;
     }
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -337,20 +384,45 @@ const Checkout = () => {
     e.preventDefault();
     if (!user || submitting || verifyingPayment) return;
 
-    const cleanPin = String(formData.pincode || '').replace(/\D/g, '');
-    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
-      setErrorMessage('Please enter a valid 6-digit Indian PIN code to calculate shipping.');
+    const phoneCheck = validateCheckoutPhone(formData.mobile, formData.country);
+    if (!phoneCheck.valid) {
+      setErrorMessage('Please enter a valid contact WhatsApp number (include country code for international).');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (shippingInfo.loading) {
-      setErrorMessage('Please wait a moment while we verify your PIN code with India Post.');
-      return;
-    }
-    if (shippingInfo.valid === false) {
-      setErrorMessage(shippingInfo.error || 'Entered PIN code is invalid. Please update your delivery address.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+
+    if (isInternationalOrder) {
+      if (!formData.country?.trim() || formData.country.trim().length < 2) {
+        setErrorMessage('Please enter your destination country name.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const cleanPostal = String(formData.pincode || '').trim();
+      if (cleanPostal && !/^[a-zA-Z0-9\s-]{2,12}$/.test(cleanPostal)) {
+        setErrorMessage('Please enter a valid postal / ZIP code (2-12 characters) or leave blank.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (!intlShippingAgreed) {
+        setErrorMessage('Please agree to the international shipping terms (calculated on WhatsApp) to continue.');
+        return;
+      }
+    } else {
+      const cleanPin = String(formData.pincode || '').replace(/\D/g, '');
+      if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+        setErrorMessage('Please enter a valid 6-digit Indian PIN code to calculate shipping.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (shippingInfo.loading) {
+        setErrorMessage('Please wait a moment while we verify your PIN code with India Post.');
+        return;
+      }
+      if (shippingInfo.valid === false) {
+        setErrorMessage(shippingInfo.error || 'Entered PIN code is invalid. Please update your delivery address.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -358,7 +430,12 @@ const Checkout = () => {
 
     try {
       const payload = {
-        customer: formData,
+        customer: {
+          ...formData,
+          country: formData.country?.trim() || 'India',
+          mobile: phoneCheck.formatted,
+        },
+        internationalShippingAgreed: isInternationalOrder ? intlShippingAgreed : false,
         items: validCartItems.map((item) => ({
           productId: item.product?._id || item.product,
           name: formatProductName(item.product?.name),
@@ -408,7 +485,7 @@ const Checkout = () => {
         order_id: data.razorpayOrderId,
         prefill: data.prefill || {
           name: formData.name,
-          contact: `+91${String(formData.mobile).replace(/\D/g, '').slice(-10)}`,
+          contact: toE164Plus(phoneCheck.formatted || formData.mobile),
         },
         theme: {
           color: '#C4386C',
@@ -970,6 +1047,7 @@ const Checkout = () => {
                           address={addr}
                           selectable={true}
                           compact={true}
+                          showDefaultBadge={addresses.length > 1}
                           isSelected={selectedAddressId === addr._id}
                           onSelect={handleSelectAddress}
                           onEdit={handleOpenEditAddress}
@@ -979,8 +1057,8 @@ const Checkout = () => {
                     </div>
                   )}
 
-                  {/* Only show error + edit prompt when selected address has an invalid PIN code */}
-                  {selectedAddressId && !shippingInfo.loading && shippingInfo.valid === false && (
+                  {/* Only show error + edit prompt when selected Indian address has an invalid PIN code */}
+                  {!isInternationalOrder && selectedAddressId && !shippingInfo.loading && shippingInfo.valid === false && (
                     <div
                       style={{
                         marginTop: 12,
@@ -1046,7 +1124,7 @@ const Checkout = () => {
                 </div>
               ) : (
                 /* ── Scenario B: New customer / no saved addresses (Single unified card) ─── */
-                <div style={{ background: isDark ? 'var(--bg-card)' : '#FFFFFF', borderRadius: 16, border: `1px solid var(--border)`, overflow: 'hidden' }}>
+                <div style={{ background: isDark ? 'var(--bg-card)' : '#FFFFFF', borderRadius: 16, border: `1px solid var(--border)`, overflow: 'visible' }}>
                   <div style={{ padding: '16px 18px' }}>
                     <h2 style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' }}>
                       Recipient Details
@@ -1072,7 +1150,7 @@ const Checkout = () => {
                           type="tel"
                           name="mobile"
                           required
-                          placeholder="10-digit mobile number"
+                          placeholder={isInternationalOrder ? '+1 415 555 2671' : '10-digit mobile number'}
                           value={formData.mobile}
                           onChange={handleChange}
                           style={{ ...inputStyle, padding: '11px 14px', fontSize: '0.86rem' }}
@@ -1088,6 +1166,34 @@ const Checkout = () => {
                       Delivery Address
                     </h2>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>Country *</label>
+                          <CountrySelectField
+                            value={formData.country}
+                            onChange={(selectedCountry) =>
+                              handleChange({ target: { name: 'country', value: selectedCountry } })
+                            }
+                            inputStyle={{ ...inputStyle, padding: '11px 14px', fontSize: '0.86rem' }}
+                          />
+                        </div>
+                        {isInternationalOrder && (
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>State / Province</label>
+                            <input
+                              type="text"
+                              name="state"
+                              placeholder="e.g. California, Dubai"
+                              value={formData.state}
+                              onChange={handleChange}
+                              style={{ ...inputStyle, padding: '11px 14px', fontSize: '0.86rem' }}
+                              onFocus={(e) => (e.target.style.borderColor = 'var(--accent)')}
+                              onBlur={(e) => (e.target.style.borderColor = 'var(--border-strong)')}
+                            />
+                          </div>
+                        )}
+                      </div>
+
                       <div>
                         <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>
                           House / Flat / Street / Landmark *
@@ -1112,7 +1218,7 @@ const Checkout = () => {
                             type="text"
                             name="city"
                             required
-                            placeholder="e.g. Chennai"
+                            placeholder={isInternationalOrder ? 'e.g. New York' : 'e.g. Chennai'}
                             value={formData.city}
                             onChange={handleChange}
                             style={{ ...inputStyle, padding: '11px 14px', fontSize: '0.86rem' }}
@@ -1121,29 +1227,31 @@ const Checkout = () => {
                           />
                         </div>
                         <div>
-                          <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>PIN Code *</label>
+                          <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>
+                            {isInternationalOrder ? 'Postal / ZIP Code (Optional)' : 'PIN Code *'}
+                          </label>
                           <input
                             type="text"
                             name="pincode"
-                            required
-                            maxLength="6"
-                            placeholder="6-digit Indian PIN code"
+                            required={!isInternationalOrder}
+                            maxLength={isInternationalOrder ? 12 : 6}
+                            placeholder={isInternationalOrder ? 'ZIP / Postal code (if applicable)' : '6-digit Indian PIN code'}
                             value={formData.pincode}
                             onChange={handleChange}
                             style={{
                               ...inputStyle,
                               padding: '11px 14px',
                               fontSize: '0.86rem',
-                              borderColor: shippingInfo.valid === false ? '#EF4444' : 'var(--border-strong)',
+                              borderColor: !isInternationalOrder && shippingInfo.valid === false ? '#EF4444' : 'var(--border-strong)',
                             }}
-                            onFocus={(e) => (e.target.style.borderColor = shippingInfo.valid === false ? '#EF4444' : 'var(--accent)')}
-                            onBlur={(e) => (e.target.style.borderColor = shippingInfo.valid === false ? '#EF4444' : 'var(--border-strong)')}
+                            onFocus={(e) => (e.target.style.borderColor = !isInternationalOrder && shippingInfo.valid === false ? '#EF4444' : 'var(--accent)')}
+                            onBlur={(e) => (e.target.style.borderColor = !isInternationalOrder && shippingInfo.valid === false ? '#EF4444' : 'var(--border-strong)')}
                           />
                         </div>
                       </div>
 
-                      {/* Only display error notice if PIN code failed India Post validation */}
-                      {formData.pincode?.replace(/\D/g, '').length === 6 && !shippingInfo.loading && shippingInfo.valid === false && (
+                      {/* Only display error notice if Indian PIN code failed India Post validation */}
+                      {!isInternationalOrder && formData.pincode?.replace(/\D/g, '').length === 6 && !shippingInfo.loading && shippingInfo.valid === false && (
                         <div
                           style={{
                             padding: '9px 12px',
@@ -1174,18 +1282,6 @@ const Checkout = () => {
                             />
                             <span style={{ fontSize: '0.82rem', color: 'var(--text)', fontWeight: 600 }}>
                               Save this address to my profile
-                            </span>
-                          </label>
-
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-                            <input
-                              type="checkbox"
-                              checked={setAsDefault}
-                              onChange={(e) => setSetAsDefault(e.target.checked)}
-                              style={{ width: 16, height: 16, accentColor: 'var(--accent)' }}
-                            />
-                            <span style={{ fontSize: '0.82rem', color: 'var(--text)', fontWeight: 600 }}>
-                              Make this my default delivery address
                             </span>
                           </label>
                         </div>
@@ -1262,9 +1358,13 @@ const Checkout = () => {
               </div>
               <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Shipping{shippingInfo.valid && shippingInfo.state ? ` (${shippingInfo.state})` : ''}
+                  Shipping{!isInternationalOrder && shippingInfo.valid && shippingInfo.state ? ` (${shippingInfo.state})` : isInternationalOrder && formData.country?.trim() ? ` (${formData.country.trim()})` : ''}
                 </span>
-                {shippingInfo.loading ? (
+                {isInternationalOrder ? (
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: isDark ? '#FBBF24' : '#B45309', textAlign: 'right' }}>
+                    Calculated on WhatsApp
+                  </span>
+                ) : shippingInfo.loading ? (
                   <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Calculating...</span>
                 ) : shippingInfo.valid ? (
                   <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'Outfit, sans-serif' }}>₹{effectiveShipping}</span>
@@ -1274,21 +1374,48 @@ const Checkout = () => {
                   <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>Enter 6-digit PIN</span>
                 )}
               </div>
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text)' }}>Total Payable</span>
                 <span style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--accent, #C4386C)', fontFamily: 'Outfit, sans-serif' }}>₹{totalPayableAmount}</span>
               </div>
 
+              {isInternationalOrder && (
+                <div
+                  style={{
+                    marginBottom: 14,
+                    padding: '11px 12px',
+                    borderRadius: 12,
+                    background: isDark ? 'rgba(245, 158, 11, 0.08)' : '#FFFBEB',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                  }}
+                >
+                  <p style={{ margin: '0 0 9px', fontSize: '0.76rem', lineHeight: 1.48, color: isDark ? '#FDE68A' : '#92400E', fontWeight: 500 }}>
+                    <strong>Note:</strong> International shipping charges vary according to the country, order quantity, parcel weight, etc., and will be calculated &amp; shared on WhatsApp after placing your order.
+                  </p>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={intlShippingAgreed}
+                      onChange={(e) => setIntlShippingAgreed(e.target.checked)}
+                      style={{ width: 16, height: 16, marginTop: 2, accentColor: 'var(--accent)', flexShrink: 0, cursor: 'pointer' }}
+                    />
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>
+                      I agree that international shipping charges will be calculated on WhatsApp and wish to proceed with the order.
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <button
                 type="submit" form="checkout-form"
-                disabled={submitting || verifyingPayment}
+                disabled={submitting || verifyingPayment || (isInternationalOrder && !intlShippingAgreed)}
                 style={{
                   width: '100%', padding: '13px 18px',
                   background: 'var(--accent-gradient, linear-gradient(135deg, #C4386C, #8A2BE2))',
                   color: 'white', border: 'none', borderRadius: 10,
                   fontSize: '0.86rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em',
-                  cursor: submitting || verifyingPayment ? 'not-allowed' : 'pointer',
-                  opacity: submitting || verifyingPayment || shippingInfo.loading || shippingInfo.valid === false ? 0.68 : 1,
+                  cursor: submitting || verifyingPayment || (isInternationalOrder && !intlShippingAgreed) ? 'not-allowed' : 'pointer',
+                  opacity: submitting || verifyingPayment || shippingInfo.loading || (!isInternationalOrder && shippingInfo.valid === false) || (isInternationalOrder && !intlShippingAgreed) ? 0.62 : 1,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, transition: 'transform 0.2s, box-shadow 0.2s',
                   boxShadow: '0 8px 24px rgba(196, 56, 108, 0.34)',
                 }}
@@ -1421,6 +1548,7 @@ const Checkout = () => {
         initialData={editingAddress}
         onSaved={handleAddressSaved}
         isCustomerLoggedIn={Boolean(user)}
+        existingAddressCount={addresses.length}
       />
     </div>
   );

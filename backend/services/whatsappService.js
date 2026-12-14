@@ -1,5 +1,6 @@
 const https = require('https');
 const { generateOrderInvoicePdf } = require('./pdfInvoiceService');
+const { toWhatsAppDigits, formatDisplayPhone } = require('../utils/phoneHelper');
 
 /**
  * Retrieves the business support WhatsApp number configured in the environment.
@@ -27,29 +28,16 @@ const getAdminWhatsAppNumber = () => {
 
 /**
  * Normalizes a phone number into E.164 digit format required by Meta WhatsApp Cloud API.
- * Defaults 10-digit Indian numbers to country code 91.
+ * Defaults 10-digit Indian numbers to country code 91 while preserving any international prefix.
  */
-const normalizeWhatsAppPhone = (raw) => {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
-    return `91${digits}`;
-  }
-  return digits;
-};
+const normalizeWhatsAppPhone = (raw) => toWhatsAppDigits(raw);
 
 /**
- * Formats an Indian/international phone into readable `+91 XXXXX XXXXX` display format.
+ * Formats an Indian/international phone into readable display format.
  */
 const formatSupportDisplayNumber = (raw) => {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) {
-    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
-  }
-  if (digits.length === 10) {
-    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
-  }
-  return String(raw || '+91 70107 37706').trim();
+  const formatted = formatDisplayPhone(raw);
+  return formatted === '-' ? '+91 70107 37706' : formatted;
 };
 
 /**
@@ -498,8 +486,9 @@ const sendAdminNewOrderAlert = async (order) => {
 
   const totalQty = (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
   const customerName = order.customer?.name || 'Customer';
-  const cleanCustMobile = `+91 ${String(order.customer?.mobile || '').replace(/\D/g, '').slice(-10)}`;
-  const compactTotal = `₹${order.totalAmount} (${totalQty} ${totalQty === 1 ? 'item' : 'items'})`;
+  const cleanCustMobile = formatDisplayPhone(order.customer?.mobile);
+  const shippingLabel = order.isInternationalShipping ? ' (Intl Shipping: WhatsApp)' : '';
+  const compactTotal = `₹${order.totalAmount} (${totalQty} ${totalQty === 1 ? 'item' : 'items'})${shippingLabel}`;
   const lowerOrderId = String(order.orderId || '').toLowerCase();
 
   const adminTemplateName = (

@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { isIndiaCountry, normalizeCustomerMobile } = require('../utils/phoneHelper');
 
 /**
  * Helper to retrieve customer user document
@@ -27,15 +28,27 @@ const getAddresses = async (req, res) => {
 // ─── POST /api/customer/addresses ────────────────────────────────────────────
 const addAddress = async (req, res) => {
   try {
-    const { name, mobile, addressLine, city, state, pincode, isDefault } = req.body;
+    const { name, mobile, addressLine, city, state, country, pincode, isDefault } = req.body;
 
-    if (!addressLine || !city || !pincode) {
-      return res.status(400).json({ message: 'Address, city, and 6-digit pincode are required.' });
+    const cleanCountry = (country && String(country).trim()) || 'India';
+    const isIndia = isIndiaCountry(cleanCountry);
+
+    if (!addressLine || !city || (isIndia && !pincode)) {
+      return res.status(400).json({ message: isIndia ? 'Address, city, and 6-digit PIN code are required.' : 'Address and city are required.' });
     }
 
-    const cleanPincode = String(pincode).trim();
-    if (!/^\d{6}$/.test(cleanPincode)) {
-      return res.status(400).json({ message: 'Please enter a valid 6-digit Indian PIN code.' });
+    const cleanPincode = String(pincode || '').trim();
+    if (isIndia) {
+      if (!/^\d{6}$/.test(cleanPincode)) {
+        return res.status(400).json({ message: 'Please enter a valid 6-digit Indian PIN code.' });
+      }
+    } else if (cleanPincode && !/^[a-zA-Z0-9\s\-]{2,12}$/.test(cleanPincode)) {
+      return res.status(400).json({ message: 'Please enter a valid postal / ZIP code (2-12 characters) or leave blank.' });
+    }
+
+    const normalizedAddrMobile = mobile ? normalizeCustomerMobile(mobile, '', cleanCountry) : '';
+    if (mobile && !normalizedAddrMobile) {
+      return res.status(400).json({ message: 'Please enter a valid contact phone number (include country code for international).' });
     }
 
     const user = await getCustomerUser(req.user.userId);
@@ -56,10 +69,11 @@ const addAddress = async (req, res) => {
 
     const newAddr = {
       name: (name && String(name).trim()) || user.name || 'Customer',
-      mobile: (mobile && String(mobile).trim()) || user.mobile || '',
+      mobile: normalizedAddrMobile || user.mobile || '',
       addressLine: String(addressLine).trim(),
       city: String(city).trim(),
-      state: (state && String(state).trim()) || 'Tamil Nadu',
+      state: isIndia ? ((state && String(state).trim()) || 'Tamil Nadu') : ((state && String(state).trim()) || ''),
+      country: cleanCountry,
       pincode: cleanPincode,
       isDefault: makeDefault,
     };
@@ -86,15 +100,10 @@ const addAddress = async (req, res) => {
 const updateAddress = async (req, res) => {
   try {
     const { addressId } = req.params;
-    const { name, mobile, addressLine, city, state, pincode, isDefault } = req.body;
+    const { name, mobile, addressLine, city, state, country, pincode, isDefault } = req.body;
 
-    if (!addressLine || !city || !pincode) {
-      return res.status(400).json({ message: 'Address, city, and 6-digit pincode are required.' });
-    }
-
-    const cleanPincode = String(pincode).trim();
-    if (!/^\d{6}$/.test(cleanPincode)) {
-      return res.status(400).json({ message: 'Please enter a valid 6-digit Indian PIN code.' });
+    if (!addressLine || !city) {
+      return res.status(400).json({ message: 'Address and city are required.' });
     }
 
     const user = await getCustomerUser(req.user.userId);
@@ -103,6 +112,24 @@ const updateAddress = async (req, res) => {
     const addr = user.addresses.id(addressId);
     if (!addr) {
       return res.status(404).json({ message: 'Address not found.' });
+    }
+
+    const cleanCountry = country !== undefined ? (String(country).trim() || 'India') : null;
+    const effectiveCountry = cleanCountry || addr.country || 'India';
+    const isIndia = isIndiaCountry(effectiveCountry);
+
+    const cleanPincode = String(pincode || '').trim();
+    if (isIndia) {
+      if (!/^\d{6}$/.test(cleanPincode)) {
+        return res.status(400).json({ message: 'Please enter a valid 6-digit Indian PIN code.' });
+      }
+    } else if (cleanPincode && !/^[a-zA-Z0-9\s\-]{2,12}$/.test(cleanPincode)) {
+      return res.status(400).json({ message: 'Please enter a valid postal / ZIP code (2-12 characters) or leave blank.' });
+    }
+
+    const normalizedAddrMobile = mobile ? normalizeCustomerMobile(mobile, '', effectiveCountry) : '';
+    if (mobile && !normalizedAddrMobile) {
+      return res.status(400).json({ message: 'Please enter a valid contact phone number (include country code for international).' });
     }
 
     if (isDefault === true) {
@@ -118,10 +145,11 @@ const updateAddress = async (req, res) => {
     }
 
     addr.name = (name && String(name).trim()) || addr.name;
-    addr.mobile = (mobile && String(mobile).trim()) || addr.mobile;
+    addr.mobile = normalizedAddrMobile || addr.mobile;
     addr.addressLine = String(addressLine).trim();
     addr.city = String(city).trim();
-    addr.state = (state && String(state).trim()) || addr.state || 'Tamil Nadu';
+    if (cleanCountry) addr.country = cleanCountry;
+    addr.state = state !== undefined ? String(state).trim() : (isIndia ? (addr.state || 'Tamil Nadu') : '');
     addr.pincode = cleanPincode;
 
     await user.save();

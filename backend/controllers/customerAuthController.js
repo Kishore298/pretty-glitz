@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const OtpToken = require('../models/OtpToken');
 const { sendWhatsAppOtp } = require('../services/whatsappOtpService');
+const { normalizeCustomerMobile } = require('../utils/phoneHelper');
 
 // ─── Token & Sanitization Helpers ─────────────────────────────────────────────
 
@@ -32,13 +33,14 @@ const sanitizeUser = (user) => ({
 const sendOtp = async (req, res) => {
   try {
     const rawMobile = req.body.mobile || req.body.phone;
+    const rawCountryCode = req.body.countryCode || req.body.dialCode || '';
     if (!rawMobile) {
-      return res.status(400).json({ message: 'Mobile number is required.' });
+      return res.status(400).json({ message: 'WhatsApp mobile number is required.' });
     }
 
-    const cleanMobile = String(rawMobile).replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      return res.status(400).json({ message: 'Please enter a valid 10-digit Indian mobile number.' });
+    const cleanMobile = normalizeCustomerMobile(rawMobile, rawCountryCode);
+    if (!cleanMobile) {
+      return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number with country code.' });
     }
 
     // Cooldown rate limit (30 seconds)
@@ -109,13 +111,17 @@ const sendOtp = async (req, res) => {
 const verifyOtp = async (req, res) => {
   try {
     const rawMobile = req.body.mobile || req.body.phone;
+    const rawCountryCode = req.body.countryCode || req.body.dialCode || '';
     const { otp, name } = req.body;
 
     if (!rawMobile || !otp) {
       return res.status(400).json({ message: 'Mobile number and OTP are required.' });
     }
 
-    const cleanMobile = String(rawMobile).replace(/\D/g, '').slice(-10);
+    const cleanMobile = normalizeCustomerMobile(rawMobile, rawCountryCode);
+    if (!cleanMobile) {
+      return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number with country code.' });
+    }
     const cleanOtp = String(otp).trim();
 
     if (!/^\d{6}$/.test(cleanOtp)) {

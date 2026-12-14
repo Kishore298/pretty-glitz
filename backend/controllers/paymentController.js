@@ -6,6 +6,7 @@ const Order = require('../models/Order');
 const razorpayService = require('../services/razorpayService');
 const { resolveAuthoritativeCart, finalizePaidOrder } = require('../services/orderFulfillmentService');
 const { lookupPincodeAndShipping } = require('../services/shippingService');
+const { isIndiaCountry, normalizeCustomerMobile, toE164Plus } = require('../utils/phoneHelper');
 
 const extractUserId = (req) => {
   if (req.user && req.user.userId) return req.user.userId;
@@ -67,24 +68,47 @@ const createPaymentOrder = async (req, res) => {
       return res.status(401).json({ message: 'Please log in to continue with checkout and payment.' });
     }
 
-    const { customer, items, idempotencyKey } = req.body;
+    const { customer, items, idempotencyKey, internationalShippingAgreed } = req.body;
 
     if (!customer || !customer.name?.trim() || !customer.mobile?.trim() || !customer.address?.trim()) {
       return res.status(400).json({ message: 'Full name, mobile number, and delivery address are required.' });
     }
 
-    const cleanMobile = String(customer.mobile).replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      return res.status(400).json({ message: 'Please enter a valid 10-digit Indian mobile number.' });
+    const cleanCountry = String(customer.country || 'India').trim() || 'India';
+    const isIndia = isIndiaCountry(cleanCountry);
+
+    const cleanMobile = normalizeCustomerMobile(customer.mobile, '', cleanCountry);
+    if (!cleanMobile) {
+      return res.status(400).json({ message: 'Please enter a valid contact mobile number (include country code for international).' });
     }
 
-    if (!customer.pincode || !/^\d{6}$/.test(String(customer.pincode).trim())) {
-      return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
-    }
+    let shippingInfo = null;
+    if (isIndia) {
+      if (!customer.pincode || !/^\d{6}$/.test(String(customer.pincode).trim())) {
+        return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
+      }
 
-    const shippingInfo = await lookupPincodeAndShipping(customer.pincode);
-    if (!shippingInfo.valid) {
-      return res.status(400).json({ message: shippingInfo.message || 'Please enter a valid serviceable 6-digit PIN code.' });
+      shippingInfo = await lookupPincodeAndShipping(customer.pincode);
+      if (!shippingInfo.valid) {
+        return res.status(400).json({ message: shippingInfo.message || 'Please enter a valid serviceable 6-digit PIN code.' });
+      }
+    } else {
+      const postal = String(customer.pincode || '').trim();
+      if (postal && !/^[a-zA-Z0-9\s\-]{2,12}$/.test(postal)) {
+        return res.status(400).json({ message: 'Please enter a valid postal / ZIP code (2-12 characters) or leave blank.' });
+      }
+      if (!internationalShippingAgreed) {
+        return res.status(400).json({
+          message: 'Please agree to the international shipping terms (calculated on WhatsApp) before proceeding.',
+        });
+      }
+      shippingInfo = {
+        valid: true,
+        pincode: postal,
+        city: (customer.city || '').trim(),
+        state: (customer.state || '').trim(),
+        shippingCharge: 0,
+      };
     }
 
     const razorpayReady = razorpayService.isRazorpayConfigured();
@@ -120,7 +144,8 @@ const createPaymentOrder = async (req, res) => {
       mobile: cleanMobile,
       address: customer.address.trim(),
       city: (customer.city || '').trim() || shippingInfo.city || '',
-      state: shippingInfo.state || (customer.state || '').trim(),
+      state: isIndia ? (shippingInfo.state || (customer.state || '').trim()) : (customer.state || '').trim(),
+      country: isIndia ? 'India' : cleanCountry,
       pincode: shippingInfo.pincode,
       notes: (customer.notes || '').trim(),
     };
@@ -153,6 +178,7 @@ const createPaymentOrder = async (req, res) => {
       razorpayOrderId: gatewayOrderId,
       userId: userId || null,
       customer: customerSnapshot,
+      isInternationalShipping: !isIndia,
       items: authoritative.items,
       itemsSubtotal: authoritative.subtotalRupees,
       shippingCharge: authoritative.shippingRupees,
@@ -173,11 +199,13 @@ const createPaymentOrder = async (req, res) => {
       itemsSubtotal: authoritative.subtotalRupees,
       shippingCharge: authoritative.shippingRupees,
       shippingState: customerSnapshot.state,
+      shippingCountry: customerSnapshot.country,
+      isInternationalShipping: !isIndia,
       amountRupees: authoritative.totalAmountRupees,
       currency: 'INR',
       prefill: {
         name: customerSnapshot.name,
-        contact: `+91${cleanMobile}`,
+        contact: toE164Plus(cleanMobile),
       },
     });
   } catch (err) {

@@ -14,12 +14,15 @@ import {
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import CountryPhoneField from './CountryPhoneField';
+import { buildPhoneForAuth, normalizeDialCode } from '../utils/countryPhoneHelper';
 
 const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
   const { sendOtp, verifyOtp, updateProfile } = useContext(AuthContext);
   const { isDark } = useTheme();
 
   const [step, setStep] = useState('phone'); // 'phone' | 'otp' | 'name'
+  const [countryCode, setCountryCode] = useState('+91');
   const [mobile, setMobile] = useState('');
   const [name, setName] = useState('');
   const [otp, setOtp] = useState('');
@@ -55,15 +58,20 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
     setError('');
     setSuccessMsg('');
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+    const cleanCc = normalizeDialCode(countryCode);
+    const formattedPhone = buildPhoneForAuth(mobile, cleanCc);
+    if (!cleanCc || !formattedPhone) {
+      setError(
+        cleanCc === '+91'
+          ? 'Please enter a valid 10-digit Indian mobile number.'
+          : 'Please enter a valid country dial code and WhatsApp mobile number.'
+      );
       return;
     }
 
     setLoading(true);
     try {
-      const res = await sendOtp(cleanMobile);
+      const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
         setStep('otp');
         setCooldown(30);
@@ -88,10 +96,10 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
       return;
     }
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    const cleanCc = normalizeDialCode(countryCode);
     setLoading(true);
     try {
-      const res = await verifyOtp(cleanMobile, cleanOtp);
+      const res = await verifyOtp(mobile, cleanOtp, '', cleanCc);
       if (res.success) {
         if (res.requiresName) {
           setPendingToken(res.token);
@@ -138,10 +146,10 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
   const handleResendOtp = async () => {
     if (cooldown > 0 || loading) return;
     setError('');
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    const cleanCc = normalizeDialCode(countryCode);
     setLoading(true);
     try {
-      const res = await sendOtp(cleanMobile);
+      const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
         setCooldown(30);
         setSuccessMsg('A new 6-digit OTP has been sent to your WhatsApp number.');
@@ -258,7 +266,7 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
                 {step === 'phone'
                   ? 'Sign in with your mobile number to proceed with delivery address & payment.'
                   : step === 'otp'
-                  ? `Enter the 6-digit code sent to WhatsApp on +91 ${mobile.replace(/\D/g, '').slice(-10)}`
+                  ? `Enter the 6-digit code sent to WhatsApp on ${normalizeDialCode(countryCode)} ${mobile}`
                   : 'Enter your name so we can personalise your order updates.'}
               </p>
             </div>
@@ -316,49 +324,16 @@ const CheckoutLoginModal = ({ isOpen, onClose, onSuccess }) => {
                     marginBottom: 6,
                   }}
                 >
-                  Mobile Number (India +91)
+                  WhatsApp Mobile Number
                 </label>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    borderRadius: 12,
-                    border: '1.5px solid var(--border-strong)',
-                    background: 'var(--input-bg)',
-                    overflow: 'hidden',
-                    marginBottom: 14,
-                  }}
-                >
-                  <span
-                    style={{
-                      padding: '12px 12px 12px 14px',
-                      fontSize: '0.9rem',
-                      fontWeight: 600,
-                      color: 'var(--text-secondary)',
-                      borderRight: '1px solid var(--border)',
-                    }}
-                  >
-                    +91
-                  </span>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    placeholder="10-digit WhatsApp number"
+                <div style={{ marginBottom: 14 }}>
+                  <CountryPhoneField
+                    countryCode={countryCode}
+                    onCountryCodeChange={setCountryCode}
+                    phone={mobile}
+                    onPhoneChange={setMobile}
                     autoFocus
-                    required
-                    style={{
-                      flex: 1,
-                      padding: '12px 14px',
-                      border: 'none',
-                      background: 'transparent',
-                      color: 'var(--text)',
-                      fontSize: '0.94rem',
-                      outline: 'none',
-                      letterSpacing: '0.04em',
-                    }}
+                    height={46}
                   />
                 </div>
 

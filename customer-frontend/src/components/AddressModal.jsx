@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, MapPin, Check, AlertCircle, ChevronDown } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import api from '../utils/api';
+import { isIndiaCountry, validateCheckoutPhone } from '../utils/countryPhoneHelper';
+import CountrySelectField from './CountrySelectField';
 
 const INDIAN_STATES = [
   'Andaman and Nicobar Islands',
@@ -43,7 +45,14 @@ const INDIAN_STATES = [
   'West Bengal',
 ];
 
-const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomerLoggedIn = true }) => {
+const AddressModal = ({
+  isOpen,
+  onClose,
+  initialData = null,
+  onSaved,
+  isCustomerLoggedIn = true,
+  existingAddressCount = 0,
+}) => {
   const { isDark } = useTheme();
 
   const [formData, setFormData] = useState({
@@ -52,6 +61,7 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
     addressLine: '',
     city: '',
     state: 'Tamil Nadu',
+    country: 'India',
     pincode: '',
     isDefault: false,
   });
@@ -84,15 +94,18 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
   useEffect(() => {
     setStateOpen(false);
     if (initialData) {
-      const normalizedState = INDIAN_STATES.includes(initialData.state)
-        ? initialData.state
-        : 'Tamil Nadu';
+      const initCountry = (initialData.country || 'India').trim();
+      const initIsIndia = isIndiaCountry(initCountry);
+      const normalizedState = initIsIndia
+        ? (INDIAN_STATES.includes(initialData.state) ? initialData.state : 'Tamil Nadu')
+        : (initialData.state || '');
       setFormData({
         name: initialData.name || '',
         mobile: initialData.mobile || '',
         addressLine: initialData.addressLine || initialData.address || '',
         city: initialData.city || '',
         state: normalizedState,
+        country: initCountry,
         pincode: initialData.pincode || '',
         isDefault: Boolean(initialData.isDefault),
       });
@@ -103,6 +116,7 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
         addressLine: '',
         city: '',
         state: 'Tamil Nadu',
+        country: 'India',
         pincode: '',
         isDefault: false,
       });
@@ -113,9 +127,22 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
   if (!isOpen) return null;
 
   const isEditing = Boolean(initialData && initialData._id);
+  const isIndia = isIndiaCountry(formData.country);
+  const showDefaultCheckbox = isEditing ? existingAddressCount > 1 : existingAddressCount > 0;
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    if (name === 'country') {
+      const nextIsIndia = isIndiaCountry(value);
+      setFormData((prev) => ({
+        ...prev,
+        country: value,
+        state: nextIsIndia
+          ? (INDIAN_STATES.includes(prev.state) ? prev.state : 'Tamil Nadu')
+          : (prev.state === 'Tamil Nadu' ? '' : prev.state),
+      }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
@@ -131,9 +158,13 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
       setError('Please enter recipient full name');
       return;
     }
-    const cleanMobile = formData.mobile.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      setError('Please enter a valid 10-digit Indian mobile number');
+    const mobileCheck = validateCheckoutPhone(formData.mobile, formData.country);
+    if (!mobileCheck.valid) {
+      setError('Please enter a valid contact phone number (include country code for international)');
+      return;
+    }
+    if (!formData.country.trim()) {
+      setError('Please enter destination country');
       return;
     }
     if (!formData.addressLine.trim() || formData.addressLine.trim().length < 5) {
@@ -144,9 +175,14 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
       setError('Please enter city / town');
       return;
     }
-    const cleanPin = formData.pincode.replace(/\D/g, '');
-    if (!/^\d{6}$/.test(cleanPin)) {
-      setError('Please enter a valid 6-digit PIN code');
+    const cleanPin = isIndia ? formData.pincode.replace(/\D/g, '') : formData.pincode.trim();
+    if (isIndia) {
+      if (!/^\d{6}$/.test(cleanPin)) {
+        setError('Please enter a valid 6-digit Indian PIN code');
+        return;
+      }
+    } else if (cleanPin && !/^[a-zA-Z0-9\s-]{2,12}$/.test(cleanPin)) {
+      setError('Please enter a valid postal / ZIP code (2-12 characters) or leave blank');
       return;
     }
 
@@ -154,12 +190,13 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
 
     const payload = {
       name: formData.name.trim(),
-      mobile: cleanMobile,
+      mobile: mobileCheck.formatted,
       addressLine: formData.addressLine.trim(),
       city: formData.city.trim(),
-      state: formData.state.trim() || 'Tamil Nadu',
+      state: formData.state.trim() || (isIndia ? 'Tamil Nadu' : ''),
+      country: formData.country.trim() || 'India',
       pincode: cleanPin,
-      isDefault: formData.isDefault,
+      isDefault: showDefaultCheckbox ? formData.isDefault : (existingAddressCount === 0 ? true : formData.isDefault),
     };
 
     try {
@@ -349,12 +386,29 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                     type="tel"
                     name="mobile"
                     required
-                    placeholder="10-digit mobile number"
+                    placeholder={isIndia ? '10-digit mobile number' : '+1 415 555 2671'}
                     value={formData.mobile}
                     onChange={handleChange}
                     style={inputStyle}
                   />
                 </div>
+              </div>
+
+              {/* Country Searchable Dropdown */}
+              <div>
+                <label style={labelStyle}>Country *</label>
+                <CountrySelectField
+                  value={formData.country}
+                  onChange={(selectedCountry) =>
+                    handleChange({ target: { name: 'country', value: selectedCountry, type: 'text' } })
+                  }
+                  inputStyle={inputStyle}
+                />
+                {!isIndia && (
+                  <p style={{ margin: '5px 0 0', fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                    International shipping charges will be calculated and shared on WhatsApp.
+                  </p>
+                )}
               </div>
 
               {/* Complete Address */}
@@ -371,7 +425,7 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                 />
               </div>
 
-              {/* City & PIN Code */}
+              {/* City & PIN / Postal Code */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
                 <div>
                   <label style={labelStyle}>City / Town *</label>
@@ -379,20 +433,20 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                     type="text"
                     name="city"
                     required
-                    placeholder="e.g. Chennai"
+                    placeholder={isIndia ? 'e.g. Chennai' : 'e.g. New York / Dubai'}
                     value={formData.city}
                     onChange={handleChange}
                     style={inputStyle}
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>PIN Code *</label>
+                  <label style={labelStyle}>{isIndia ? 'PIN Code *' : 'Postal / ZIP Code (Optional)'}</label>
                   <input
                     type="text"
                     name="pincode"
-                    required
-                    maxLength="6"
-                    placeholder="6 digits"
+                    required={isIndia}
+                    maxLength={isIndia ? 6 : 12}
+                    placeholder={isIndia ? '6 digits' : 'ZIP / Postal code (optional for Gulf)'}
                     value={formData.pincode}
                     onChange={handleChange}
                     style={inputStyle}
@@ -400,9 +454,10 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                 </div>
               </div>
 
-              {/* State Custom Dropdown */}
-              <div ref={stateDropdownRef} style={{ position: 'relative' }}>
-                <label style={labelStyle}>State / Union Territory *</label>
+              {/* State: Indian Dropdown or International Text Input */}
+              {isIndia ? (
+                <div ref={stateDropdownRef} style={{ position: 'relative' }}>
+                  <label style={labelStyle}>State / Union Territory *</label>
                 <button
                   type="button"
                   onClick={() => setStateOpen((prev) => !prev)}
@@ -514,34 +569,49 @@ const AddressModal = ({ isOpen, onClose, initialData = null, onSaved, isCustomer
                   )}
                 </AnimatePresence>
               </div>
+              ) : (
+                <div>
+                  <label style={labelStyle}>State / Province / Region</label>
+                  <input
+                    type="text"
+                    name="state"
+                    placeholder="e.g. California, Ontario, Dubai"
+                    value={formData.state}
+                    onChange={handleChange}
+                    style={inputStyle}
+                  />
+                </div>
+              )}
 
-              {/* Default Address Checkbox */}
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  marginTop: 6,
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  name="isDefault"
-                  checked={formData.isDefault}
-                  onChange={handleChange}
+              {/* Default Address Checkbox (shown only when 2+ addresses or another address already exists) */}
+              {showDefaultCheckbox && (
+                <label
                   style={{
-                    width: 18,
-                    height: 18,
-                    accentColor: 'var(--accent)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    marginTop: 6,
                     cursor: 'pointer',
+                    userSelect: 'none',
                   }}
-                />
-                <span style={{ fontSize: '0.86rem', color: 'var(--text)', fontWeight: 600 }}>
-                  Make this my default delivery address
-                </span>
-              </label>
+                >
+                  <input
+                    type="checkbox"
+                    name="isDefault"
+                    checked={formData.isDefault}
+                    onChange={handleChange}
+                    style={{
+                      width: 18,
+                      height: 18,
+                      accentColor: 'var(--accent)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  <span style={{ fontSize: '0.86rem', color: 'var(--text)', fontWeight: 600 }}>
+                    Make this my default delivery address
+                  </span>
+                </label>
+              )}
             </div>
 
             {/* Actions */}

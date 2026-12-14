@@ -31,6 +31,7 @@ import api from '../utils/api';
 import { optimizeImageUrl } from '../utils/cloudinary';
 import { goBackInApp } from '../utils/navigationHelper';
 import { formatProductName } from '../utils/formatHelper';
+import { formatDisplayPhone } from '../utils/countryPhoneHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 import AddressModal from '../components/AddressModal';
 import AddressCard from '../components/AddressCard';
@@ -359,7 +360,7 @@ const Account = () => {
                 }}
               >
                 <Phone size={12} />
-                <span>+91 {user.mobile}</span>
+                <span>{formatDisplayPhone(user.mobile)}</span>
               </div>
             </div>
           </div>
@@ -980,6 +981,7 @@ const Account = () => {
                     <AddressCard
                       key={addr._id}
                       address={addr}
+                      showDefaultBadge={addresses.length > 1}
                       onEdit={handleOpenEditAddress}
                       onDelete={handleDeleteAddress}
                       onSetDefault={handleSetDefaultAddress}
@@ -1173,6 +1175,7 @@ const Account = () => {
         initialData={editingAddress}
         onSaved={handleAddressSaved}
         isCustomerLoggedIn={Boolean(user)}
+        existingAddressCount={addresses.length}
       />
 
       {/* Delete Address Confirmation Modal */}

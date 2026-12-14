@@ -305,13 +305,26 @@ const Orders = () => {
     setThermalStudio({ isOpen: true, tab, order });
   };
 
+  const formatOrderPhone = (mobile) => {
+    const raw = String(mobile || '').trim();
+    if (!raw) return '—';
+    if (raw.startsWith('+')) return raw;
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) return `+91 ${digits}`;
+    return digits ? `+${digits}` : raw;
+  };
+
   const openWhatsAppChat = (order) => {
     if (!order || !order.customer?.mobile) return;
-    const cleanPhone = order.customer.mobile.replace(/\D/g, '').slice(-10);
+    const raw = String(order.customer.mobile).trim();
+    const digits = raw.replace(/\D/g, '');
+    const waDigits = digits.length === 10 && /^[6-9]\d{9}$/.test(digits) && !raw.startsWith('+')
+      ? `91${digits}`
+      : digits;
     const greeting = encodeURIComponent(
       `Hello ${order.customer.name}! Update regarding your PrettyGlitz order #${order.orderId} (₹${order.totalAmount}). Let us know if you need any assistance!`
     );
-    window.open(`https://wa.me/91${cleanPhone}?text=${greeting}`, '_blank');
+    window.open(`https://wa.me/${waDigits}?text=${greeting}`, '_blank');
   };
 
   const handleResendWhatsApp = async (order) => {
@@ -625,7 +638,7 @@ const Orders = () => {
                             {order.customer?.name}
                           </div>
                           <div style={{ fontSize: '0.76rem', color: '#ACA6B8', marginTop: 2 }}>
-                            +91 {order.customer?.mobile}{order.customer?.city ? ` • ${order.customer.city}` : ''}
+                            {formatOrderPhone(order.customer?.mobile)}{order.customer?.city ? ` • ${order.customer.city}` : ''}{order.customer?.country && order.customer.country.toLowerCase() !== 'india' ? `, ${order.customer.country}` : ''}
                           </div>
                         </td>
 
@@ -838,7 +851,7 @@ const Orders = () => {
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#ACA6B8' }}>
-                    <span>{order.items?.length || 0} items • +91 {order.customer?.mobile}</span>
+                    <span>{order.items?.length || 0} items • {formatOrderPhone(order.customer?.mobile)}</span>
                     <span>{formatDateTime(order.createdAt)}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
@@ -1342,8 +1355,12 @@ const Orders = () => {
                       >
                         <div>
                           <div style={{ fontSize: '0.78rem', color: '#ACA6B8', fontWeight: 600 }}>Total Order Value</div>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--accent-gold, #C9A84C)' }}>
-                            All-India Free Shipping Included
+                          <div style={{ fontSize: '0.72rem', color: selectedOrder.isInternationalShipping ? '#FBBF24' : 'var(--accent-gold, #C9A84C)' }}>
+                            {selectedOrder.isInternationalShipping
+                              ? 'International Shipping: Calculated on WhatsApp'
+                              : selectedOrder.shippingCharge > 0
+                              ? `Includes ₹${selectedOrder.shippingCharge} Shipping`
+                              : 'All-India Free Shipping Included'}
                           </div>
                         </div>
                         <div style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.5rem', fontWeight: 800, color: '#FAF9FC' }}>
@@ -1373,7 +1390,7 @@ const Orders = () => {
                           <div style={{ fontWeight: 700, fontSize: '0.96rem', color: '#FAF9FC' }}>{selectedOrder.customer?.name}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: '#ACA6B8', marginTop: 4 }}>
                             <Phone size={13} />
-                            <span>+91 {selectedOrder.customer?.mobile}</span>
+                            <span>{formatOrderPhone(selectedOrder.customer?.mobile)}</span>
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: '0.82rem', color: '#E4E0EE', lineHeight: 1.5, paddingTop: 6, borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
@@ -1381,7 +1398,16 @@ const Orders = () => {
                           <div>
                             <div>{selectedOrder.customer?.address}</div>
                             <div>
-                              {[selectedOrder.customer?.city, selectedOrder.customer?.pincode].filter(Boolean).join(' – ')}
+                              {[
+                                selectedOrder.customer?.city,
+                                selectedOrder.customer?.state,
+                                selectedOrder.customer?.country && selectedOrder.customer.country.toLowerCase() !== 'india'
+                                  ? selectedOrder.customer.country
+                                  : null,
+                                selectedOrder.customer?.pincode,
+                              ]
+                                .filter(Boolean)
+                                .join(' – ')}
                             </div>
                           </div>
                         </div>

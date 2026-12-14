@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const OtpToken = require('../models/OtpToken');
 const User = require('../models/User');
 const { isWhatsAppOtpEnabled, sendWhatsAppOtp } = require('../services/whatsappOtpService');
+const { normalizeCustomerMobile } = require('../utils/phoneHelper');
 
 const sanitizeUser = (user) => ({
   id: user._id,
@@ -28,14 +29,14 @@ const getConfig = (req, res) => {
  */
 const sendOtp = async (req, res) => {
   try {
-    const { mobile } = req.body;
+    const { mobile, countryCode } = req.body;
     if (!mobile) {
       return res.status(400).json({ message: 'Mobile number is required.' });
     }
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      return res.status(400).json({ message: 'Please enter a valid 10-digit Indian mobile number.' });
+    const cleanMobile = normalizeCustomerMobile(mobile, countryCode);
+    if (!cleanMobile) {
+      return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number with country code.' });
     }
 
     // 1. Enforce 60-second cooldown rate limiting
@@ -101,12 +102,15 @@ const sendOtp = async (req, res) => {
  */
 const verifyOtp = async (req, res) => {
   try {
-    const { mobile, otp } = req.body;
+    const { mobile, otp, countryCode } = req.body;
     if (!mobile || !otp) {
       return res.status(400).json({ message: 'Mobile number and OTP are required.' });
     }
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    const cleanMobile = normalizeCustomerMobile(mobile, countryCode);
+    if (!cleanMobile) {
+      return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number.' });
+    }
     const cleanOtp = otp.toString().trim();
 
     if (!/^\d{6}$/.test(cleanOtp)) {

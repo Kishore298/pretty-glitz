@@ -1,6 +1,7 @@
 import React from 'react';
 import { Phone, Edit2, Trash2, CheckCircle2, Star } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { formatDisplayPhone, isIndiaCountry } from '../utils/countryPhoneHelper';
 
 const AddressCard = ({
   address,
@@ -11,12 +12,14 @@ const AddressCard = ({
   onSetDefault = null,
   selectable = false,
   compact = false,
+  showDefaultBadge = true,
 }) => {
   const { isDark } = useTheme();
 
   const isDefault = Boolean(address.isDefault);
   const fullAddress = address.addressLine || address.address || '';
-  const cityState = [address.city, address.state].filter(Boolean).join(', ');
+  const showCountry = !isIndiaCountry(address.country);
+  const cityState = [address.city, address.state, showCountry ? address.country : null].filter(Boolean).join(', ');
   const pin = address.pincode ? `- ${address.pincode}` : '';
 
   return (
@@ -30,7 +33,7 @@ const AddressCard = ({
           : (isDark ? 'rgba(255, 255, 255, 0.03)' : '#FFFFFF'),
         border: isSelected
           ? '2px solid var(--accent, #C4386C)'
-          : (isDefault ? '1.5px solid rgba(201, 168, 76, 0.45)' : '1px solid var(--border)'),
+          : (isDefault && showDefaultBadge ? '1.5px solid rgba(201, 168, 76, 0.45)' : '1px solid var(--border)'),
         borderRadius: compact ? 13 : 16,
         padding: compact ? '12px 14px' : '18px 20px',
         position: 'relative',
@@ -62,7 +65,7 @@ const AddressCard = ({
             {address.name || 'Recipient'}
           </span>
 
-          {isDefault && (
+          {isDefault && showDefaultBadge && (
             <span
               style={{
                 background: 'linear-gradient(135deg, rgba(201, 168, 76, 0.2), rgba(201, 168, 76, 0.1))',
@@ -108,7 +111,7 @@ const AddressCard = ({
         {address.mobile && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: compact ? 2 : 4, color: 'var(--text-secondary)', fontSize: compact ? '0.76rem' : '0.82rem' }}>
             <Phone size={11} />
-            <span>+91 {address.mobile}</span>
+            <span>{formatDisplayPhone(address.mobile)}</span>
           </div>
         )}
       </div>

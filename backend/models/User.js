@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { isValidCanonicalMobile } = require('../utils/phoneHelper');
 
 /**
  * Unified User schema for both Admin and Customer roles.
@@ -8,7 +9,7 @@ const mongoose = require('mongoose');
  *   - password   : bcrypt-hashed password (shared field used by both roles)
  *
  * CUSTOMER FIELDS:
- *   - mobile     : 10-digit Indian mobile number (unique, sparse index)
+ *   - mobile     : 10-digit Indian mobile or E.164 international number (unique, sparse index)
  *   - name       : display name
  *   - addresses  : saved delivery addresses
  *
@@ -33,8 +34,8 @@ const userSchema = new mongoose.Schema(
       unique: true,
       sparse: true, // Allows multiple documents with no mobile (admin users)
       validate: {
-        validator: (v) => v == null || /^[6-9]\d{9}$/.test(v),
-        message: 'Mobile must be a valid 10-digit Indian mobile number starting with 6-9.',
+        validator: (v) => v == null || isValidCanonicalMobile(v),
+        message: 'Mobile must be a valid Indian 10-digit number or international E.164 phone number (+countrycode...).',
       },
     },
     name: { type: String },
@@ -45,7 +46,8 @@ const userSchema = new mongoose.Schema(
         addressLine: { type: String, required: true, trim: true },
         city:        { type: String, required: true, trim: true },
         state:       { type: String, default: 'Tamil Nadu', trim: true },
-        pincode:     { type: String, required: true, trim: true },
+        country:     { type: String, default: 'India', trim: true },
+        pincode:     { type: String, default: '', trim: true },
         isDefault:   { type: Boolean, default: false },
       },
     ],

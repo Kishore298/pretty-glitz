@@ -42,11 +42,11 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   /**
-   * Send OTP to customer mobile via WhatsApp Cloud API
+   * Send OTP to customer mobile (Indian or international) via WhatsApp Cloud API
    */
-  const sendOtp = useCallback(async (mobile) => {
+  const sendOtp = useCallback(async (mobile, countryCode = '') => {
     try {
-      const { data } = await api.post('/customer/auth/send-otp', { mobile });
+      const { data } = await api.post('/customer/auth/send-otp', { mobile, countryCode });
       return { success: true, message: data.message, simulated: data.simulated };
     } catch (err) {
       const message = err.response?.data?.message || 'Failed to dispatch OTP. Please check your number.';
@@ -57,9 +57,9 @@ export const AuthProvider = ({ children }) => {
   /**
    * Verify OTP and log in / auto-register customer
    */
-  const verifyOtp = useCallback(async (mobile, otp, name = '') => {
+  const verifyOtp = useCallback(async (mobile, otp, name = '', countryCode = '') => {
     try {
-      const { data } = await api.post('/customer/auth/verify-otp', { mobile, otp, name });
+      const { data } = await api.post('/customer/auth/verify-otp', { mobile, otp, name, countryCode });
       if (data.token && data.user) {
         if (data.requiresName) {
           return {

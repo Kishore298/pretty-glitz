@@ -12,6 +12,7 @@ const {
   sendFcmCustomBroadcast,
   sendFcmToCustomer,
 } = require('../services/firebaseService');
+const { normalizeCustomerMobile, toWhatsAppDigits } = require('../utils/phoneHelper');
 
 // ─── GET /api/notifications (Admin list notifications) ───────────────────────
 const getNotifications = async (req, res) => {
@@ -294,9 +295,9 @@ const saveCustomerFcmToken = async (req, res) => {
 
     if (verifiedUser?.userId) {
       updateDoc.userId = verifiedUser.userId;
-      const verifiedMobile = String(verifiedUser.mobile || '').replace(/\D/g, '').slice(-10);
-      if (verifiedMobile.length === 10) {
-        updateDoc.mobile = `91${verifiedMobile}`;
+      const verifiedDigits = toWhatsAppDigits(verifiedUser.mobile || '');
+      if (verifiedDigits) {
+        updateDoc.mobile = verifiedDigits;
       }
     }
 
@@ -306,8 +307,8 @@ const saveCustomerFcmToken = async (req, res) => {
       const targetOrder = await Order.findOne({ orderId: cleanOrderId }).select('userId customer.mobile createdAt').lean();
       if (targetOrder) {
         if (verifiedUser?.userId) {
-          const authMob = String(verifiedUser.mobile || '').replace(/\D/g, '').slice(-10);
-          const ordMob = String(targetOrder.customer?.mobile || '').replace(/\D/g, '').slice(-10);
+          const authMob = normalizeCustomerMobile(verifiedUser.mobile || '');
+          const ordMob = normalizeCustomerMobile(targetOrder.customer?.mobile || '');
           const ownsOrder =
             (targetOrder.userId && targetOrder.userId.toString() === verifiedUser.userId.toString()) ||
             (authMob && ordMob && authMob === ordMob);

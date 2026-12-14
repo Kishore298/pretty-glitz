@@ -14,6 +14,8 @@ import {
   User,
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
+import CountryPhoneField from '../components/CountryPhoneField';
+import { buildPhoneForAuth, normalizeDialCode } from '../utils/countryPhoneHelper';
 
 const Login = () => {
   const { user, sendOtp, verifyOtp, updateProfile } = useContext(AuthContext);
@@ -27,6 +29,7 @@ const Login = () => {
   const isCheckoutRedirect = from === '/checkout' || location.state?.reason === 'checkout';
 
   const [step, setStep] = useState('phone'); // 'phone' | 'otp' | 'name'
+  const [countryCode, setCountryCode] = useState('+91');
   const [mobile, setMobile] = useState('');
   const [name, setName] = useState('');
   const [otp, setOtp] = useState('');
@@ -57,15 +60,20 @@ const Login = () => {
     setError('');
     setSuccessMsg('');
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+    const cleanCc = normalizeDialCode(countryCode);
+    const formattedPhone = buildPhoneForAuth(mobile, cleanCc);
+    if (!cleanCc || !formattedPhone) {
+      setError(
+        cleanCc === '+91'
+          ? 'Please enter a valid 10-digit Indian mobile number.'
+          : 'Please enter a valid country dial code and WhatsApp mobile number.'
+      );
       return;
     }
 
     setLoading(true);
     try {
-      const res = await sendOtp(cleanMobile);
+      const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
         setStep('otp');
         setCooldown(30);
@@ -90,10 +98,10 @@ const Login = () => {
       return;
     }
 
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    const cleanCc = normalizeDialCode(countryCode);
     setLoading(true);
     try {
-      const res = await verifyOtp(cleanMobile, cleanOtp);
+      const res = await verifyOtp(mobile, cleanOtp, '', cleanCc);
       if (res.success) {
         if (res.requiresName) {
           setPendingToken(res.token);
@@ -140,10 +148,10 @@ const Login = () => {
   const handleResendOtp = async () => {
     if (cooldown > 0) return;
     setError('');
-    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    const cleanCc = normalizeDialCode(countryCode);
     setLoading(true);
     try {
-      const res = await sendOtp(cleanMobile);
+      const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
         setCooldown(30);
         setSuccessMsg('A new 6-digit OTP has been sent to your WhatsApp number.');
@@ -181,7 +189,7 @@ const Login = () => {
             padding: '32px 28px',
             boxShadow: '0 12px 36px rgba(0, 0, 0, 0.06)',
             position: 'relative',
-            overflow: 'hidden',
+            overflow: 'visible',
           }}
         >
           {/* Header */}
@@ -224,7 +232,7 @@ const Login = () => {
                     ? 'Sign in with your mobile number to continue to checkout & payment'
                     : 'Enter your mobile number to receive a one-time WhatsApp OTP')
                 : step === 'otp'
-                ? `Enter the code sent to your WhatsApp on +91 ${mobile.replace(/\D/g, '').slice(-10)}`
+                ? `Enter the code sent to your WhatsApp on ${normalizeDialCode(countryCode)} ${mobile}`
                 : 'Tell us your name so we can personalise your orders & updates'}
             </p>
           </div>
@@ -300,56 +308,19 @@ const Login = () => {
                   >
                     Mobile Number
                   </label>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'var(--bg-main)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 12,
-                      overflow: 'hidden',
-                      height: 48,
-                      padding: '0 14px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '0.9rem',
-                        fontWeight: 700,
-                        color: 'var(--accent, #C4386C)',
-                        paddingRight: 10,
-                        borderRight: '1px solid var(--border)',
-                        userSelect: 'none',
-                      }}
-                    >
-                      +91
-                    </span>
-                    <input
-                      type="tel"
-                      required
-                      autoFocus
-                      maxLength={10}
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder="98765 43210"
-                      style={{
-                        flex: 1,
-                        background: 'transparent',
-                        border: 'none',
-                        outline: 'none',
-                        color: 'var(--text)',
-                        fontSize: '1rem',
-                        fontWeight: 600,
-                        paddingLeft: 12,
-                        letterSpacing: '0.04em',
-                      }}
-                    />
-                  </div>
+                  <CountryPhoneField
+                    countryCode={countryCode}
+                    onCountryCodeChange={setCountryCode}
+                    phone={mobile}
+                    onPhoneChange={setMobile}
+                    autoFocus
+                    height={48}
+                  />
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading || mobile.replace(/\D/g, '').length < 10}
+                  disabled={loading || !buildPhoneForAuth(mobile, normalizeDialCode(countryCode))}
                   style={{
                     width: '100%',
                     height: 48,
@@ -359,8 +330,8 @@ const Login = () => {
                     color: '#FFFFFF',
                     fontSize: '0.9rem',
                     fontWeight: 700,
-                    cursor: loading || mobile.replace(/\D/g, '').length < 10 ? 'not-allowed' : 'pointer',
-                    opacity: loading || mobile.replace(/\D/g, '').length < 10 ? 0.6 : 1,
+                    cursor: loading || !buildPhoneForAuth(mobile, normalizeDialCode(countryCode)) ? 'not-allowed' : 'pointer',
+                    opacity: loading || !buildPhoneForAuth(mobile, normalizeDialCode(countryCode)) ? 0.6 : 1,
                     boxShadow: '0 4px 18px rgba(196, 56, 108, 0.35)',
                     display: 'flex',
                     alignItems: 'center',
@@ -401,7 +372,7 @@ const Login = () => {
                   }}
                 >
                   <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    Mobile: <strong style={{ color: 'var(--text)' }}>+91 {mobile}</strong>
+                    Mobile: <strong style={{ color: 'var(--text)' }}>{normalizeDialCode(countryCode)} {mobile}</strong>
                   </div>
                   <button
                     type="button"

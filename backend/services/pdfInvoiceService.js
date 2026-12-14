@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { isIndiaCountry, formatDisplayPhone } = require('../utils/phoneHelper');
 
 const LOGO_PATH = path.resolve(__dirname, '..', 'assets', 'pretty-glitz-logo.png');
 
@@ -180,13 +181,14 @@ const generateOrderInvoicePdf = (order) => {
 
   const items = Array.isArray(order.items) ? order.items : [];
   const customerName = order.customer?.name || 'Customer';
-  const customerMobile = String(order.customer?.mobile || '').replace(/\D/g, '').slice(-10);
-  const formattedMobile = customerMobile.length === 10
-    ? `+91 ${customerMobile.slice(0, 5)} ${customerMobile.slice(5)}`
-    : order.customer?.mobile || '-';
+  const formattedMobile = formatDisplayPhone(order.customer?.mobile);
+  const countryStr = (order.customer?.country || 'India').trim();
+  const isIntl = Boolean(order.isInternationalShipping || (countryStr && !isIndiaCountry(countryStr)));
   const fullAddr = [
     order.customer?.address,
-    [order.customer?.city, order.customer?.pincode].filter(Boolean).join(' - '),
+    [order.customer?.city, order.customer?.state, isIntl ? countryStr : '', order.customer?.pincode]
+      .filter(Boolean)
+      .join(' - '),
   ]
     .filter(Boolean)
     .join(', ');
@@ -320,8 +322,13 @@ const generateOrderInvoicePdf = (order) => {
   pushText(formatInrAscii(itemsSum), marginX + contentW, y, 7, false, 'right');
   y += 10;
 
-  pushText('All-India Shipping', marginX, y, 7, false, 'left');
-  pushText(shippingAmt > 0 ? formatInrAscii(shippingAmt) : 'FREE', marginX + contentW, y, 7, true, 'right');
+  pushText(isIntl ? 'International Shipping' : 'All-India Shipping', marginX, y, 7, false, 'left');
+  const shippingAmtText = shippingAmt > 0
+    ? formatInrAscii(shippingAmt)
+    : isIntl
+    ? 'Calc. on WhatsApp'
+    : 'FREE';
+  pushText(shippingAmtText, marginX + contentW, y, 7, true, 'right');
   y += 6;
 
   // TOTAL PAID black bar

@@ -24,6 +24,7 @@ import { optimizeImageUrl } from '../utils/cloudinary';
 import { getProductUrl } from '../utils/urlHelper';
 import { goBackInApp } from '../utils/navigationHelper';
 import { formatProductName } from '../utils/formatHelper';
+import { formatDisplayPhone, isIndiaCountry } from '../utils/countryPhoneHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 const STATUS_LABELS = {
@@ -628,13 +629,20 @@ const OrderDetail = () => {
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>{order.customer?.name}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 5 }}>
                 <Phone size={12} />
-                +91 {order.customer?.mobile}
+                {formatDisplayPhone(order.customer?.mobile)}
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
                 {order.customer?.address}
-                {(order.customer?.city || order.customer?.state || order.customer?.pincode) && (
+                {(order.customer?.city || order.customer?.state || order.customer?.country || order.customer?.pincode) && (
                   <div>
-                    {[order.customer?.city, order.customer?.state, order.customer?.pincode].filter(Boolean).join(', ')}
+                    {[
+                      order.customer?.city,
+                      order.customer?.state,
+                      !isIndiaCountry(order.customer?.country) ? order.customer?.country : null,
+                      order.customer?.pincode,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
                   </div>
                 )}
               </div>
@@ -661,6 +669,8 @@ const OrderDetail = () => {
                   <span>Shipping</span>
                   {effectiveShipping > 0 ? (
                     <span style={{ color: 'var(--text)', fontWeight: 600 }}>₹{effectiveShipping.toLocaleString('en-IN')}</span>
+                  ) : order.isInternationalShipping || (order.customer?.country && !isIndiaCountry(order.customer.country)) ? (
+                    <span style={{ color: isDark ? '#FBBF24' : '#B45309', fontWeight: 700 }}>Calculated on WhatsApp</span>
                   ) : (
                     <span style={{ color: '#10B981', fontWeight: 700 }}>FREE</span>
                   )}
