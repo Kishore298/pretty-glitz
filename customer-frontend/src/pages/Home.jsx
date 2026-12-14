@@ -311,7 +311,7 @@ const Home = () => {
       <section
         id="categories"
         ref={collectionsRef}
-        className="section-padding section-py"
+        className="section-padding section-py home-collections-section"
         style={{ maxWidth: 1280, margin: '0 auto', scrollMarginTop: 80 }}
       >
         <motion.div

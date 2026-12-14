@@ -2,7 +2,6 @@ import React, { useContext, useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Phone,
   Heart,
   ShoppingBag,
   LogOut,
@@ -359,7 +358,6 @@ const Account = () => {
                   marginTop: 3,
                 }}
               >
-                <Phone size={12} />
                 <span>{formatDisplayPhone(user.mobile)}</span>
               </div>
             </div>
