@@ -1081,9 +1081,9 @@ select.admin-input option:checked,
     margin: 0 !important;
   }
 
-  /* Dashboard Stat Cards (Compact 2-col Tag Cards) */
+  /* Dashboard & Universal Stat Cards (Compact 2-col Tag Cards) */
   .dashboard-stats-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
     margin-bottom: 16px !important;
   }
@@ -1092,16 +1092,23 @@ select.admin-input option:checked,
     padding: 10px 12px !important;
     border-radius: 12px !important;
     min-height: 0 !important;
+    min-width: 0 !important;
+  }
+
+  .stat-card-top {
+    margin-bottom: 0 !important;
+    align-items: center !important;
   }
 
   .stat-card-val {
-    font-size: 1.25rem !important;
-    line-height: 1.1 !important;
+    font-size: 1.2rem !important;
+    line-height: 1.15 !important;
   }
 
   .stat-card-label {
-    font-size: 0.64rem !important;
+    font-size: 0.62rem !important;
     margin-bottom: 2px !important;
+    line-height: 1.2 !important;
   }
 
   .stat-card-icon {
@@ -1118,6 +1125,45 @@ select.admin-input option:checked,
 
   .stat-card-footer {
     display: none !important;
+  }
+
+  /* Compact 2-col Campaign & Push Stat Cards */
+  .campaign-stat-card,
+  .push-stat-card {
+    padding: 10px 12px !important;
+    border-radius: 12px !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+  }
+
+  .campaign-stat-card .stat-icon-wrapper {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+  }
+
+  .campaign-stat-card .stat-icon-wrapper svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  .campaign-stat-card .stat-label {
+    font-size: 0.62rem !important;
+  }
+
+  .campaign-stat-card .stat-value {
+    font-size: 1.18rem !important;
+    margin: 1px 0 0 !important;
+  }
+
+  .campaign-stat-card .stat-subtext {
+    display: none !important;
+  }
+
+  .analytics-kpi-mobile-combined-card {
+    padding: 10px 12px !important;
+    border-radius: 12px !important;
+    margin-bottom: 10px !important;
   }
 
   /* Compact Filter Cards & Search Panels */

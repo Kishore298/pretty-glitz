@@ -14,31 +14,36 @@ export const SkeletonBox = ({ width = '100%', height = '20px', borderRadius = '8
 );
 
 export const SkeletonStatCards = ({ count = 4 }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 20, marginBottom: 40 }}>
+  <div
+    className="dashboard-stats-grid"
+    style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 28 }}
+  >
     {Array.from({ length: count }).map((_, i) => (
       <div
         key={i}
+        className="stat-card"
         style={{
           background: 'var(--surface-primary)',
           border: '1px solid var(--card-border)',
-          borderRadius: 18,
-          padding: '24px 26px',
+          borderRadius: 15,
+          padding: '15px 18px',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          minHeight: 140,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-          <div style={{ flex: 1, marginRight: 16 }}>
-            <SkeletonBox width="55%" height="13px" style={{ marginBottom: 12 }} />
-            <SkeletonBox width="45%" height="34px" borderRadius="6px" />
+        <div className="stat-card-top" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+          <div style={{ flex: 1, marginRight: 12 }}>
+            <SkeletonBox width="55%" height="11px" style={{ marginBottom: 8 }} />
+            <SkeletonBox width="45%" height="26px" borderRadius="6px" />
           </div>
-          <SkeletonBox width="46px" height="46px" borderRadius="14px" />
+          <div className="stat-card-icon" style={{ width: 38, height: 38, flexShrink: 0 }}>
+            <SkeletonBox width="100%" height="100%" borderRadius="11px" />
+          </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTop: '1px solid var(--card-border)' }}>
-          <SkeletonBox width="50%" height="12px" />
-          <SkeletonBox width="64px" height="20px" borderRadius="999px" />
+        <div className="stat-card-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--card-border)' }}>
+          <SkeletonBox width="50%" height="11px" />
+          <SkeletonBox width="56px" height="18px" borderRadius="999px" />
         </div>
       </div>
     ))}

@@ -20,6 +20,107 @@ import logoImg from '../assets/pretty-glitz-logo.webp';
 import HeroBannerCarousel from '../components/HeroBannerCarousel';
 import ExclusiveOffersBanner from '../components/ExclusiveOffersBanner';
 
+const getCenteredBestsellerScrollLeft = (viewport, cardEl) => {
+  if (!viewport || !cardEl) return 0;
+  const vpRect = viewport.getBoundingClientRect();
+  const cardRect = cardEl.getBoundingClientRect();
+  const vpCenter = vpRect.left + viewport.clientLeft + viewport.clientWidth / 2;
+  const cardCenter = cardRect.left + cardRect.width / 2;
+  return Math.max(0, viewport.scrollLeft + (cardCenter - vpCenter));
+};
+
+const getBestsellerCarouselMetrics = (viewport) => {
+  if (!viewport) return null;
+  const groups = Array.from(viewport.querySelectorAll('.best-sellers-group'));
+  if (groups.length < 3) return null;
+  const groupCards = groups.map((group) => Array.from(group.querySelectorAll('.best-sellers-card')));
+  const groupLen = groupCards[1].length;
+  if (!groupLen) return null;
+  const allCards = [...groupCards[0], ...groupCards[1], ...groupCards[2]];
+  const first0 = groupCards[0][0];
+  const first1 = groupCards[1][0];
+  const period =
+    first0 && first1
+      ? first1.getBoundingClientRect().left - first0.getBoundingClientRect().left
+      : groups[0].offsetWidth;
+  return { groupCards, groupLen, allCards, period };
+};
+
+const findClosestBestsellerDomIndex = (viewport, allCards) => {
+  const vpRect = viewport.getBoundingClientRect();
+  const vpCenter = vpRect.left + viewport.clientLeft + viewport.clientWidth / 2;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  allCards.forEach((cardEl, idx) => {
+    const cardRect = cardEl.getBoundingClientRect();
+    const dist = Math.abs(cardRect.left + cardRect.width / 2 - vpCenter);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = idx;
+    }
+  });
+  return bestIdx;
+};
+
+const normalizeDomIndexToMiddleGroup = (viewport, domIdx, groupLen, period) => {
+  let normalizedIdx = domIdx;
+  if (period > 0) {
+    if (normalizedIdx < groupLen) {
+      viewport.scrollLeft += period;
+      normalizedIdx += groupLen;
+    } else if (normalizedIdx >= 2 * groupLen) {
+      viewport.scrollLeft -= period;
+      normalizedIdx -= groupLen;
+    }
+  }
+  return normalizedIdx;
+};
+
+const centerActiveBestsellerInstant = (viewport, refs) => {
+  const metrics = getBestsellerCarouselMetrics(viewport);
+  if (!metrics) return;
+  const { groupCards, groupLen } = metrics;
+  const activeMod = refs.activeBestsellerIndexRef.current % groupLen;
+  const targetCard = groupCards[1][activeMod] || groupCards[1][0];
+  if (!targetCard) return;
+  refs.targetCardRef.current = { domIndex: groupLen + activeMod, until: 0 };
+  refs.programmaticScrollUntilRef.current = Date.now() + 120;
+  viewport.scrollLeft = getCenteredBestsellerScrollLeft(viewport, targetCard);
+};
+
+const stepBestsellersCarousel = (viewport, direction, refs) => {
+  const metrics = getBestsellerCarouselMetrics(viewport);
+  if (!metrics) return;
+  const { groupLen, allCards, period } = metrics;
+
+  const now = Date.now();
+  let baseDomIdx;
+  if (now < refs.targetCardRef.current.until && refs.targetCardRef.current.domIndex >= 0) {
+    baseDomIdx = normalizeDomIndexToMiddleGroup(
+      viewport,
+      refs.targetCardRef.current.domIndex,
+      groupLen,
+      period,
+    );
+  } else {
+    const closestIdx = findClosestBestsellerDomIndex(viewport, allCards);
+    baseDomIdx = normalizeDomIndexToMiddleGroup(viewport, closestIdx, groupLen, period);
+  }
+
+  const targetDomIdx = Math.max(0, Math.min(allCards.length - 1, baseDomIdx + direction));
+  const targetCard = allCards[targetDomIdx];
+  if (!targetCard) return;
+
+  const nextMod = ((targetDomIdx - groupLen) % groupLen + groupLen) % groupLen;
+  const targetLeft = getCenteredBestsellerScrollLeft(viewport, targetCard);
+
+  refs.activeBestsellerIndexRef.current = nextMod;
+  refs.targetCardRef.current = { domIndex: targetDomIdx, until: now + 650 };
+  refs.programmaticScrollUntilRef.current = now + 700;
+
+  viewport.scrollTo({ left: targetLeft, behavior: 'smooth' });
+};
+
 const Home = () => {
   const [bestsellers, setBestsellers] = useState([]);
   const [offers, setOffers] = useState([]);
@@ -38,6 +139,9 @@ const Home = () => {
   const carouselPauseUntilRef = useRef(0);
   const carouselTouchingRef = useRef(false);
   const carouselHoveringRef = useRef(false);
+  const activeBestsellerIndexRef = useRef(0);
+  const targetCardRef = useRef({ domIndex: 0, until: 0 });
+  const programmaticScrollUntilRef = useRef(0);
 
   useEffect(() => {
     fetchBestsellers();
@@ -184,70 +288,128 @@ const Home = () => {
     : 1;
   const carouselProducts = Array.from({ length: copiesPerLoop }, () => bestsellers).flat();
 
-  // ── Best Sellers Carousel Normalisation & Auto-scroll every 2s ──────────
+  // ── Best Sellers Carousel Centering, Resize Sync & Auto-scroll ────────
   useEffect(() => {
-    if (loadingBestsellers || !bestsellers.length) return undefined;
-
     const viewport = bestsellersViewportRef.current;
-    const firstGroup = bestsellersGroupRef.current;
     if (!viewport) return undefined;
 
-    const getCardStep = () => {
-      const card = viewport.querySelector('.best-sellers-card');
-      const w = card ? card.offsetWidth : 280;
-      const isMobile = window.innerWidth <= 648;
-      const gap = isMobile ? 16 : 24;
-      return w + gap;
+    if (loadingBestsellers) {
+      const centerSkeleton = () => {
+        const skelCards = viewport.querySelectorAll('.best-sellers-card');
+        const targetCard = skelCards[2] || skelCards[1] || skelCards[0];
+        if (targetCard) {
+          viewport.scrollLeft = getCenteredBestsellerScrollLeft(viewport, targetCard);
+        }
+      };
+      centerSkeleton();
+      const skelRo =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(centerSkeleton)
+          : null;
+      if (skelRo) skelRo.observe(viewport);
+      return () => {
+        if (skelRo) skelRo.disconnect();
+      };
+    }
+
+    if (!bestsellers.length) return undefined;
+
+    const carouselRefs = {
+      activeBestsellerIndexRef,
+      targetCardRef,
+      programmaticScrollUntilRef,
     };
 
-    const getGroupWidth = () => {
-      if (firstGroup && firstGroup.offsetWidth > 0) {
-        return firstGroup.offsetWidth;
+    let snapTimer = null;
+    const scheduleSnap = (delay = 140) => {
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(() => {
+        if (!viewport) return;
+        if (carouselTouchingRef.current) return;
+        if (Date.now() < programmaticScrollUntilRef.current) return;
+
+        const metrics = getBestsellerCarouselMetrics(viewport);
+        if (!metrics) return;
+        const { groupLen, allCards, period } = metrics;
+        const closestIdx = findClosestBestsellerDomIndex(viewport, allCards);
+        const midIdx = normalizeDomIndexToMiddleGroup(viewport, closestIdx, groupLen, period);
+        const targetCard = allCards[midIdx];
+        if (!targetCard) return;
+
+        activeBestsellerIndexRef.current = midIdx - groupLen;
+        const targetLeft = getCenteredBestsellerScrollLeft(viewport, targetCard);
+        if (Math.abs(viewport.scrollLeft - targetLeft) > 2) {
+          targetCardRef.current = { domIndex: midIdx, until: Date.now() + 500 };
+          programmaticScrollUntilRef.current = Date.now() + 550;
+          viewport.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        }
+      }, delay);
+    };
+
+    // Initial center of active card (index 0 in Group 1)
+    centerActiveBestsellerInstant(viewport, carouselRefs);
+    const t1 = setTimeout(() => {
+      if (carouselPauseUntilRef.current === 0 && !carouselTouchingRef.current) {
+        centerActiveBestsellerInstant(viewport, carouselRefs);
       }
-      return (carouselProducts.length || 10) * getCardStep();
-    };
-
-    // Center Card 0 of Group 1
-    const initPosition = () => {
-      if (!viewport) return;
-      const W = getGroupWidth();
-      const card = viewport.querySelector('.best-sellers-card');
-      const w = card ? card.offsetWidth : 280;
-      const target = W - (viewport.clientWidth - w) / 2;
-      if (target > 0) {
-        viewport.scrollLeft = target;
+    }, 80);
+    const t2 = setTimeout(() => {
+      if (carouselPauseUntilRef.current === 0 && !carouselTouchingRef.current) {
+        centerActiveBestsellerInstant(viewport, carouselRefs);
       }
-    };
+    }, 250);
 
-    initPosition();
-    const t1 = setTimeout(initPosition, 80);
-    const t2 = setTimeout(initPosition, 250);
+    // Re-center immediately when device width / viewport container changes
+    let lastObservedWidth = viewport.clientWidth;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+          const currentWidth = viewport.clientWidth;
+          if (currentWidth && currentWidth !== lastObservedWidth) {
+            lastObservedWidth = currentWidth;
+            centerActiveBestsellerInstant(viewport, carouselRefs);
+          }
+        })
+        : null;
+    if (resizeObserver) {
+      resizeObserver.observe(viewport);
+    }
 
-    // Auto-scroll every 2 seconds
+    // Auto-scroll every 2 seconds to exact center of the next card
     const intervalId = setInterval(() => {
       if (!viewport) return;
       if (document.hidden) return;
       if (Date.now() < carouselPauseUntilRef.current) return;
       if (carouselHoveringRef.current || carouselTouchingRef.current) return;
-
-      const step = getCardStep();
-      const W = getGroupWidth();
-
-      // If scrolled near the end of Group 2, wrap seamlessly back into Group 1
-      if (viewport.scrollLeft >= 2 * W - viewport.clientWidth) {
-        viewport.scrollLeft -= W;
-      }
-
-      viewport.scrollBy({ left: step, behavior: 'smooth' });
+      stepBestsellersCarousel(viewport, 1, carouselRefs);
     }, 2000);
 
-    const onPointerDown = () => {
+    const onTouchStart = () => {
+      clearTimeout(snapTimer);
       carouselTouchingRef.current = true;
       carouselPauseUntilRef.current = Date.now() + 3500;
     };
-    const onPointerUp = () => {
+    const onTouchEnd = () => {
       carouselTouchingRef.current = false;
       carouselPauseUntilRef.current = Date.now() + 3500;
+      scheduleSnap(140);
+    };
+    const onPointerDown = (e) => {
+      if (e.pointerType === 'touch') return;
+      clearTimeout(snapTimer);
+      carouselTouchingRef.current = true;
+      carouselPauseUntilRef.current = Date.now() + 3500;
+    };
+    const onPointerUp = (e) => {
+      if (e.pointerType === 'touch') return;
+      carouselTouchingRef.current = false;
+      carouselPauseUntilRef.current = Date.now() + 3500;
+      scheduleSnap(140);
+    };
+    const onScroll = () => {
+      if (carouselTouchingRef.current) return;
+      if (Date.now() < programmaticScrollUntilRef.current) return;
+      scheduleSnap(140);
     };
     const onMouseEnter = () => {
       carouselHoveringRef.current = true;
@@ -256,9 +418,12 @@ const Home = () => {
       carouselHoveringRef.current = false;
     };
 
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     viewport.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
-    window.addEventListener('pointercancel', onPointerUp, { passive: true });
+    viewport.addEventListener('scroll', onScroll, { passive: true });
     viewport.addEventListener('mouseenter', onMouseEnter);
     viewport.addEventListener('mouseleave', onMouseLeave);
 
@@ -266,9 +431,14 @@ const Home = () => {
       clearInterval(intervalId);
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(snapTimer);
+      if (resizeObserver) resizeObserver.disconnect();
+      viewport.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       viewport.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
+      viewport.removeEventListener('scroll', onScroll);
       viewport.removeEventListener('mouseenter', onMouseEnter);
       viewport.removeEventListener('mouseleave', onMouseLeave);
       carouselTouchingRef.current = false;
@@ -278,28 +448,13 @@ const Home = () => {
 
   const navigateBestsellers = (direction) => {
     const viewport = bestsellersViewportRef.current;
-    const firstGroup = bestsellersGroupRef.current;
     if (!viewport) return;
     carouselPauseUntilRef.current = Date.now() + 3500;
-
-    const card = viewport.querySelector('.best-sellers-card');
-    const w = card ? card.offsetWidth : 280;
-    const isMobile = window.innerWidth <= 648;
-    const gap = isMobile ? 16 : 24;
-    const step = w + gap;
-    const W = firstGroup && firstGroup.offsetWidth > 0 ? firstGroup.offsetWidth : (carouselProducts.length || 10) * step;
-
-    if (direction > 0) {
-      if (viewport.scrollLeft >= 2 * W - viewport.clientWidth) {
-        viewport.scrollLeft -= W;
-      }
-      viewport.scrollBy({ left: step, behavior: 'smooth' });
-    } else {
-      if (viewport.scrollLeft <= W / 2) {
-        viewport.scrollLeft += W;
-      }
-      viewport.scrollBy({ left: -step, behavior: 'smooth' });
-    }
+    stepBestsellersCarousel(viewport, direction, {
+      activeBestsellerIndexRef,
+      targetCardRef,
+      programmaticScrollUntilRef,
+    });
   };
 
   return (
@@ -328,7 +483,8 @@ const Home = () => {
               fontWeight: 700,
               letterSpacing: '0.2em',
               textTransform: 'uppercase',
-              marginBottom: 6,
+              lineHeight: 1.2,
+              margin: '0 0 6px',
             }}
           >
             Curated Elegance
@@ -338,6 +494,7 @@ const Home = () => {
               fontFamily: '"Cormorant Garamond", Georgia, serif',
               fontWeight: 600,
               fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+              lineHeight: 1.15,
               color: 'var(--text)',
               margin: 0,
             }}
@@ -351,7 +508,7 @@ const Home = () => {
               fontSize: 'clamp(0.85rem, 2.4vw, 0.95rem)',
               maxWidth: 480,
               margin: '6px auto 0',
-              lineHeight: 1.4,
+              lineHeight: 1.35,
               padding: '0 12px',
             }}
           >
@@ -497,8 +654,8 @@ const Home = () => {
 
       {/* Offers */}
       {(loadingOffers || offers.length > 0) && (
-        <section className="section-padding section-py" style={{ maxWidth: 1280, margin: '0 auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 40, gap: 20 }}>
+        <section className="section-padding section-py home-offers-section" style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 24, gap: 20 }}>
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -511,7 +668,8 @@ const Home = () => {
                   fontWeight: 700,
                   letterSpacing: '0.2em',
                   textTransform: 'uppercase',
-                  marginBottom: 12,
+                  lineHeight: 1.2,
+                  margin: '0 0 6px',
                 }}
               >
                 Special Deals
@@ -521,6 +679,7 @@ const Home = () => {
                   fontFamily: '"Cormorant Garamond", Georgia, serif',
                   fontWeight: 600,
                   fontSize: 'clamp(1.5rem, 4vw, 2.5rem)',
+                  lineHeight: 1.15,
                   color: 'var(--text)',
                   margin: 0,
                 }}
@@ -571,7 +730,7 @@ const Home = () => {
       {(loadingBestsellers || bestsellers.length > 0) && (
         <section
           id="bestsellers"
-          className="section-py"
+          className="section-py home-bestsellers-section"
           style={{ background: 'var(--bg-secondary)', borderTop: '1px solid var(--border)' }}
         >
           <div style={{ maxWidth: 1280, margin: '0 auto', width: '100%' }}>
@@ -580,7 +739,7 @@ const Home = () => {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               className="section-padding"
-              style={{ textAlign: 'center', marginBottom: 32 }}
+              style={{ textAlign: 'center', marginBottom: 14 }}
             >
               <p
                 style={{
@@ -589,7 +748,8 @@ const Home = () => {
                   fontWeight: 700,
                   letterSpacing: '0.2em',
                   textTransform: 'uppercase',
-                  marginBottom: 12,
+                  lineHeight: 1.2,
+                  margin: '0 0 6px',
                 }}
               >
                 Customer Favourites
@@ -599,6 +759,7 @@ const Home = () => {
                   fontFamily: '"Cormorant Garamond", Georgia, serif',
                   fontWeight: 600,
                   fontSize: 'clamp(1.8rem, 4vw, 2.8rem)',
+                  lineHeight: 1.15,
                   color: 'var(--text)',
                   margin: 0,
                 }}
@@ -677,12 +838,12 @@ const Home = () => {
 
       {/* Testimonials */}
       {testimonials.length > 0 && (
-        <section className="section-padding section-py" style={{ maxWidth: 1280, margin: '0 auto' }}>
+        <section className="section-padding section-py home-testimonials-section" style={{ maxWidth: 1280, margin: '0 auto' }}>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            style={{ textAlign: 'center', marginBottom: 48 }}
+            style={{ textAlign: 'center', marginBottom: 32 }}
           >
             <p
               style={{
@@ -797,7 +958,7 @@ const Home = () => {
       <ExclusiveOffersBanner />
 
       {/* Brand Values */}
-      <section className="section-padding section-py" style={{ maxWidth: 1280, margin: '0 auto' }}>
+      <section className="section-padding section-py home-values-section" style={{ maxWidth: 1280, margin: '0 auto' }}>
         <div
           style={{
             display: 'grid',

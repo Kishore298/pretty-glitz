@@ -194,45 +194,50 @@ const PushNotifications = () => {
 
       {/* Subscriber Stats Cards */}
       <div
+        className="dashboard-stats-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
           gap: 14,
-          marginBottom: 28,
+          marginBottom: 22,
         }}
       >
         {/* Customer Devices */}
         <div
+          className="stat-card push-stat-card"
           style={{
             background: 'var(--card-bg, #12111A)',
             border: '1px solid var(--card-border, rgba(255, 255, 255, 0.08))',
-            borderRadius: 16,
-            padding: '16px 20px',
+            borderRadius: 14,
+            padding: '13px 16px',
             display: 'flex',
             alignItems: 'center',
-            gap: 16,
+            gap: 12,
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div
+            className="stat-card-icon"
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
+              width: 36,
+              height: 36,
+              borderRadius: 10,
               background: 'rgba(236, 22, 140, 0.12)',
               color: 'var(--accent-pink, #EC168C)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              marginLeft: 0,
             }}
           >
-            <Users size={22} />
+            <Users size={18} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div
+              className="stat-card-label"
               style={{
-                fontSize: '0.75rem',
+                fontSize: '0.7rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
                 fontWeight: 700,
@@ -243,9 +248,10 @@ const PushNotifications = () => {
               Storefront Customers
             </div>
             <div
+              className="stat-card-val"
               style={{
                 fontFamily: 'Outfit, sans-serif',
-                fontSize: '1.45rem',
+                fontSize: '1.35rem',
                 fontWeight: 800,
                 color: 'var(--text-primary, #FAF9FC)',
                 lineHeight: 1.1,
@@ -253,8 +259,9 @@ const PushNotifications = () => {
             >
               {loadingStats ? '—' : stats.customerDevicesCount}
               <span
+                className="stat-card-footer"
                 style={{
-                  fontSize: '0.8rem',
+                  fontSize: '0.75rem',
                   fontWeight: 500,
                   color: 'var(--text-secondary, #ACA6B8)',
                   marginLeft: 6,
@@ -268,36 +275,40 @@ const PushNotifications = () => {
 
         {/* Admin Devices */}
         <div
+          className="stat-card push-stat-card"
           style={{
             background: 'var(--card-bg, #12111A)',
             border: '1px solid var(--card-border, rgba(255, 255, 255, 0.08))',
-            borderRadius: 16,
-            padding: '16px 20px',
+            borderRadius: 14,
+            padding: '13px 16px',
             display: 'flex',
             alignItems: 'center',
-            gap: 16,
+            gap: 12,
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div
+            className="stat-card-icon"
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
+              width: 36,
+              height: 36,
+              borderRadius: 10,
               background: 'rgba(138, 43, 226, 0.12)',
               color: '#A855F7',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              marginLeft: 0,
             }}
           >
-            <ShieldCheck size={22} />
+            <ShieldCheck size={18} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div
+              className="stat-card-label"
               style={{
-                fontSize: '0.75rem',
+                fontSize: '0.7rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
                 fontWeight: 700,
@@ -308,9 +319,10 @@ const PushNotifications = () => {
               Store Admins
             </div>
             <div
+              className="stat-card-val"
               style={{
                 fontFamily: 'Outfit, sans-serif',
-                fontSize: '1.45rem',
+                fontSize: '1.35rem',
                 fontWeight: 800,
                 color: 'var(--text-primary, #FAF9FC)',
                 lineHeight: 1.1,
@@ -318,8 +330,9 @@ const PushNotifications = () => {
             >
               {loadingStats ? '—' : stats.adminDevicesCount}
               <span
+                className="stat-card-footer"
                 style={{
-                  fontSize: '0.8rem',
+                  fontSize: '0.75rem',
                   fontWeight: 500,
                   color: 'var(--text-secondary, #ACA6B8)',
                   marginLeft: 6,
@@ -333,36 +346,40 @@ const PushNotifications = () => {
 
         {/* Total Reach */}
         <div
+          className="stat-card push-stat-card"
           style={{
             background: 'var(--card-bg, #12111A)',
             border: '1px solid var(--card-border, rgba(201, 168, 76, 0.2))',
-            borderRadius: 16,
-            padding: '16px 20px',
+            borderRadius: 14,
+            padding: '13px 16px',
             display: 'flex',
             alignItems: 'center',
-            gap: 16,
+            gap: 12,
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div
+            className="stat-card-icon"
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
+              width: 36,
+              height: 36,
+              borderRadius: 10,
               background: 'rgba(201, 168, 76, 0.14)',
               color: 'var(--accent-gold, #C9A84C)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              marginLeft: 0,
             }}
           >
-            <Radio size={22} />
+            <Radio size={18} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div
+              className="stat-card-label"
               style={{
-                fontSize: '0.75rem',
+                fontSize: '0.7rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
                 fontWeight: 700,
@@ -373,9 +390,10 @@ const PushNotifications = () => {
               Total Reachable
             </div>
             <div
+              className="stat-card-val"
               style={{
                 fontFamily: 'Outfit, sans-serif',
-                fontSize: '1.45rem',
+                fontSize: '1.35rem',
                 fontWeight: 800,
                 color: 'var(--accent-gold, #C9A84C)',
                 lineHeight: 1.1,
@@ -383,8 +401,9 @@ const PushNotifications = () => {
             >
               {loadingStats ? '—' : stats.totalDevicesCount}
               <span
+                className="stat-card-footer"
                 style={{
-                  fontSize: '0.8rem',
+                  fontSize: '0.75rem',
                   fontWeight: 500,
                   color: 'var(--text-secondary, #ACA6B8)',
                   marginLeft: 6,

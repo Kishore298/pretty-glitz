@@ -110,6 +110,17 @@ body {
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
+a[x-apple-data-detectors],
+.no-tel-underline,
+.no-tel-underline a {
+  color: inherit !important;
+  text-decoration: none !important;
+  font-size: inherit !important;
+  font-family: inherit !important;
+  font-weight: inherit !important;
+  line-height: inherit !important;
+}
+
 /* Global smooth transitions for theme switches */
 body,
 nav,
@@ -309,7 +320,7 @@ section,
   }
 
   .collections-header-wrap .collection-tagline {
-    margin-top: 3px !important;
+    margin-top: 6px !important;
     margin-bottom: 0 !important;
   }
 
@@ -927,7 +938,7 @@ section,
   flex: 0 0 auto;
   gap: 24px;
   width: max-content;
-  padding: 10px 12px 14px;
+  padding: 2px 12px 12px;
   margin: 0 auto;
 }
 
@@ -966,7 +977,7 @@ section,
 
   .best-sellers-group {
     gap: 16px;
-    padding: 8px 8px 4px;
+    padding: 2px 8px 4px;
   }
 }
 
@@ -2477,7 +2488,7 @@ section,
 
   .hero-banner-cta-wrapper {
     flex-shrink: 0;
-    padding: 10px 16px 6px !important;
+    padding: 10px 16px 11px !important;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -2507,7 +2518,7 @@ section,
     flex: 0 0 auto;
     min-height: 0 !important;
     height: auto !important;
-    max-height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 88px)) !important;
+    max-height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 93px)) !important;
     width: 100%;
     position: relative;
     overflow: hidden;
@@ -2515,7 +2526,7 @@ section,
   }
 
   .hero-banner-viewport.is-loading {
-    height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 88px)) !important;
+    height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 93px)) !important;
   }
 
   .hero-banner-track {
@@ -2558,7 +2569,7 @@ section,
   .hero-banner-img {
     width: 100% !important;
     height: auto !important;
-    max-height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 88px)) !important;
+    max-height: min(650px, calc(100vh - var(--nav-height, 76px) - 20px - 93px)) !important;
     object-fit: contain !important;
     object-position: center center !important;
     vertical-align: top !important;
@@ -2574,7 +2585,7 @@ section,
 
   .hero-banner-cta-wrapper {
     flex-shrink: 0;
-    padding: 10px 16px 6px !important;
+    padding: 10px 16px 11px !important;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -2644,7 +2655,7 @@ section,
   }
 
   .hero-banner-cta-wrapper {
-    padding: 10px 16px 6px !important;
+    padding: 10px 16px 11px !important;
   }
 
   .hero-carousel-dots+.hero-banner-cta-wrapper {
@@ -2861,14 +2872,87 @@ section,
   }
 }
 
-/* Modestly tighten spacing between hero CTA and Curated Elegance section */
+/* Tighten spacing across Home sections (Curated Elegance -> Exclusive Offers -> Best Sellers) */
 .home-collections-section {
-  padding-top: 30px;
+  padding-top: 38px;
+  padding-bottom: 36px;
+}
+
+.home-offers-section {
+  padding-top: 40px;
+  padding-bottom: 40px;
+}
+
+.home-bestsellers-section {
+  padding-top: 40px;
+  padding-bottom: 26px;
+}
+
+.home-testimonials-section {
+  padding-top: 36px;
+  padding-bottom: 22px;
+}
+
+.home-values-section {
+  padding-top: 28px;
+  padding-bottom: 44px;
 }
 
 @media (max-width: 1024px) {
   .home-collections-section {
-    padding-top: 12px !important;
+    padding-top: 22px !important;
+    padding-bottom: 24px !important;
+  }
+
+  .home-offers-section {
+    padding-top: 32px !important;
+    padding-bottom: 28px !important;
+  }
+
+  .home-bestsellers-section {
+    padding-top: 32px !important;
+    padding-bottom: 22px !important;
+  }
+
+  .home-testimonials-section {
+    padding-top: 28px !important;
+    padding-bottom: 18px !important;
+  }
+
+  .home-values-section {
+    padding-top: 20px !important;
+    padding-bottom: 32px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .home-collections-section {
+    padding-top: 20px !important;
+    padding-bottom: 16px !important;
+  }
+
+  .home-offers-section {
+    padding-top: 24px !important;
+    padding-bottom: 20px !important;
+  }
+
+  .home-bestsellers-section {
+    padding-top: 24px !important;
+    padding-bottom: 18px !important;
+  }
+
+  .home-testimonials-section {
+    padding-top: 20px !important;
+    padding-bottom: 14px !important;
+  }
+
+  .home-values-section {
+    padding-top: 16px !important;
+    padding-bottom: 24px !important;
+  }
+
+  .exclusive-offers-section {
+    margin: 16px auto 20px !important;
   }
 }
 

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import api from '../utils/api';
 import PageHeader from '../components/PageHeader';
+import PageWrapper from '../components/PageWrapper';
 import AdminDropdown from '../components/AdminDropdown';
 import ConfirmModal from '../components/ConfirmModal';
 
@@ -173,7 +174,7 @@ const Customers = () => {
   });
 
   return (
-    <div style={{ padding: '24px 28px', maxWidth: 1400, margin: '0 auto' }}>
+    <PageWrapper>
       <PageHeader
         title="Customer Management & Analytics"
         subtitle="Track customer order history, lifetime value (LTV), repeat rates, and engagement."
@@ -229,116 +230,129 @@ const Customers = () => {
 
       {/* KPI Stats Cards */}
       <div
+        className="dashboard-stats-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: 14,
+          marginBottom: 20,
         }}
       >
         {/* Total Customers */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #151420)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Total Customers
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Users size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Total Customers
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                {stats.totalCustomers}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 8 }}>
+              <Users size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            {stats.totalCustomers}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#ACA6B8', marginTop: 6 }}>
             Unique buyer profiles
           </div>
         </div>
 
         {/* Repeat Customers */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #151420)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Repeat Buyers
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', color: '#10B981', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <TrendingUp size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Repeat Buyers
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                {stats.repeatCustomers}
+                <span style={{ fontSize: '0.78rem', color: '#10B981', fontWeight: 700, marginLeft: 6 }}>
+                  ({stats.repeatRate}%)
+                </span>
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', color: '#10B981', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 8 }}>
+              <TrendingUp size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            {stats.repeatCustomers}
-            <span style={{ fontSize: '0.9rem', color: '#10B981', fontWeight: 700, marginLeft: 8 }}>
-              ({stats.repeatRate}%)
-            </span>
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#ACA6B8', marginTop: 6 }}>
             Placed 2 or more orders
           </div>
         </div>
 
         {/* Total Lifetime Value */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #151420)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Total Revenue (LTV)
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(236, 72, 153, 0.12)', color: '#EC4899', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <DollarSign size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Total Revenue (LTV)
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                ₹{stats.totalRevenue?.toLocaleString('en-IN') || 0}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(236, 72, 153, 0.12)', color: '#EC4899', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 8 }}>
+              <DollarSign size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            ₹{stats.totalRevenue?.toLocaleString('en-IN') || 0}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#ACA6B8', marginTop: 6 }}>
             Across {stats.totalOrdersCount} total orders
           </div>
         </div>
 
         {/* Average Spend / AOV */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #151420)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Average Order Value
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(245, 158, 11, 0.12)', color: '#F59E0B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ShoppingBag size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Average Order Value
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                ₹{stats.overallAOV?.toLocaleString('en-IN') || 0}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(245, 158, 11, 0.12)', color: '#F59E0B', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginLeft: 8 }}>
+              <ShoppingBag size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            ₹{stats.overallAOV?.toLocaleString('en-IN') || 0}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#ACA6B8', marginTop: 6 }}>
             Per order average spend
           </div>
         </div>
@@ -360,7 +374,7 @@ const Customers = () => {
         }}
       >
         {/* Search */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 260 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 'min(100%, 240px)' }}>
           <Search size={16} style={{ color: '#ACA6B8' }} />
           <input
             type="text"
@@ -1323,7 +1337,7 @@ const Customers = () => {
         type="info"
         loading={sendingOffer}
       />
-    </div>
+    </PageWrapper>
   );
 };
 

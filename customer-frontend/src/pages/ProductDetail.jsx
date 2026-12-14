@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext, useRef } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigationType } from 'react-router-dom';
 import api from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CartContext, resolveStock, isColorCompletelyOutOfStock } from '../context/CartContext';
@@ -35,22 +35,75 @@ import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
 import { slugify } from '../utils/urlHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
+// In-memory LRU cache so returning from Cart/Wishlist renders ProductDetail + Complete Your Look on frame 1 without a white flash
+const PRODUCT_DETAIL_CACHE = new Map();
+const PRODUCT_CACHE_MAX_ENTRIES = 15;
+
+const getCachedProductDetail = (key) => {
+  if (!key) return null;
+  if (PRODUCT_DETAIL_CACHE.has(key)) return PRODUCT_DETAIL_CACHE.get(key);
+  try {
+    const decoded = decodeURIComponent(key);
+    return PRODUCT_DETAIL_CACHE.get(decoded) || null;
+  } catch {
+    return null;
+  }
+};
+
+const setCachedProductDetail = (keys, patch) => {
+  const validKeys = keys.filter(Boolean);
+  if (!validKeys.length) return;
+  const existing = validKeys.map((k) => getCachedProductDetail(k)).find(Boolean) || {};
+  const merged = { ...existing, ...patch, updatedAt: Date.now() };
+  validKeys.forEach((k) => {
+    if (PRODUCT_DETAIL_CACHE.has(k)) PRODUCT_DETAIL_CACHE.delete(k);
+    PRODUCT_DETAIL_CACHE.set(k, merged);
+  });
+  while (PRODUCT_DETAIL_CACHE.size > PRODUCT_CACHE_MAX_ENTRIES * 2) {
+    const oldestKey = PRODUCT_DETAIL_CACHE.keys().next().value;
+    PRODUCT_DETAIL_CACHE.delete(oldestKey);
+  }
+};
+
 const ProductDetail = () => {
   const { isDark } = useTheme();
   const { id } = useParams();
   const location = useLocation();
-  const [product, setProduct] = useState(null);
-  const [relatedProducts, setRelatedProducts] = useState([]);
-  const [relatedVisibleCount, setRelatedVisibleCount] = useState(6);
+  const navType = useNavigationType();
+  const routeKey = location.pathname + location.search;
+  const hasRestoreTarget =
+    navType === 'POP' ||
+    location.state?.restoreScrollY !== undefined ||
+    window.history.state?.usr?.restoreScrollY !== undefined;
+  const initialCache = hasRestoreTarget ? getCachedProductDetail(id) : null;
+
+  const [product, setProduct] = useState(() => initialCache?.product || null);
+  const [relatedProducts, setRelatedProducts] = useState(() => initialCache?.relatedProducts || []);
+  const [relatedLoaded, setRelatedLoaded] = useState(() => Boolean(initialCache?.relatedLoaded));
+  const [relatedVisibleCount, setRelatedVisibleCount] = useState(() => {
+    if (hasRestoreTarget) {
+      try {
+        const savedCount = parseInt(sessionStorage.getItem(`pg_pd_rel_count_${routeKey}`) || '6', 10);
+        if (!isNaN(savedCount) && savedCount >= 6) return savedCount;
+      } catch {}
+    }
+    return 6;
+  });
   const relatedSentinelRef = useRef(null);
-  const [productsByCategory, setProductsByCategory] = useState({});
+  const [productsByCategory, setProductsByCategory] = useState(() => initialCache?.productsByCategory || {});
   const [activeCategoryTab, setActiveCategoryTab] = useState('ALL');
   const discoverySentinelRef = useRef(null);
 
   // Variation States
   const [selectedColor, setSelectedColor] = useState(null);
   const [selectedSize, setSelectedSize] = useState(null);
-  const [selectedPieceCount, setSelectedPieceCount] = useState(null);
+  const [selectedPieceCount, setSelectedPieceCount] = useState(() => {
+    if (initialCache?.product?.pieceCounts?.length > 0) {
+      const sorted = [...initialCache.product.pieceCounts].sort((a, b) => a.count - b.count);
+      return sorted[0];
+    }
+    return null;
+  });
   const [activeCustomImage, setActiveCustomImage] = useState(null);
 
   const [error, setError] = useState('');
@@ -72,16 +125,46 @@ const ProductDetail = () => {
 
   useEffect(() => {
     let cancelled = false;
-    setProduct(null);
+    const warmCache = hasRestoreTarget ? getCachedProductDetail(id) : null;
+
     setActiveCustomImage(null);
     setSelectedColor(null);
     setSelectedSize(null);
-    setSelectedPieceCount(null);
-    setRelatedProducts([]);
-    setRelatedVisibleCount(6);
-    setProductsByCategory({});
     setActiveCategoryTab('ALL');
     setError('');
+
+    if (warmCache?.product) {
+      setProduct(warmCache.product);
+      setRelatedProducts(warmCache.relatedProducts || []);
+      setRelatedLoaded(Boolean(warmCache.relatedLoaded));
+      setProductsByCategory(warmCache.productsByCategory || {});
+      if (warmCache.product.pieceCounts?.length > 0) {
+        const sorted = [...warmCache.product.pieceCounts].sort((a, b) => a.count - b.count);
+        setSelectedPieceCount(sorted[0]);
+      } else {
+        setSelectedPieceCount(null);
+      }
+    } else {
+      setProduct(null);
+      setSelectedPieceCount(null);
+      setRelatedProducts([]);
+      setRelatedLoaded(false);
+      setProductsByCategory({});
+    }
+
+    if (hasRestoreTarget) {
+      try {
+        const savedCount = parseInt(sessionStorage.getItem(`pg_pd_rel_count_${routeKey}`) || '6', 10);
+        setRelatedVisibleCount(!isNaN(savedCount) && savedCount >= 6 ? savedCount : 6);
+      } catch {
+        setRelatedVisibleCount(6);
+      }
+    } else {
+      setRelatedVisibleCount(6);
+      try {
+        sessionStorage.removeItem(`pg_pd_rel_count_${routeKey}`);
+      } catch {}
+    }
 
     const loadProduct = async () => {
       try {
@@ -105,23 +188,23 @@ const ProductDetail = () => {
 
         if (cancelled) return;
         setProduct(data);
+        const slugKey = data?.name ? slugify(data.name) : null;
+        setCachedProductDetail([id, data?._id, slugKey], { product: data });
 
         // If accessed via MongoDB ObjectId, smoothly update the URL to friendly product slug
-        if (data?.name && /^[0-9a-fA-F]{24}$/.test(id)) {
-          const slug = slugify(data.name);
-          if (slug) {
-            window.history.replaceState(null, '', `/product/${slug}`);
-          }
+        if (slugKey && /^[0-9a-fA-F]{24}$/.test(id)) {
+          window.history.replaceState(null, '', `/product/${slugKey}`);
         }
 
-        // Keep color and size initially unselected per user instruction.
-        // Size must always be selected manually by the user, for both products with and without color variants.
-        setSelectedColor(null);
-        setSelectedSize(null);
-        setError('');
+        // Keep color and size initially unselected on fresh load without clearing active warm selections
+        if (!warmCache?.product) {
+          setSelectedColor(null);
+          setSelectedSize(null);
+          setError('');
+        }
 
-        // Auto-select lowest piece count
-        if (data.pieceCounts?.length > 0) {
+        // Auto-select lowest piece count if not already chosen
+        if (data.pieceCounts?.length > 0 && !warmCache?.product) {
           const sorted = [...data.pieceCounts].sort((a, b) => a.count - b.count);
           setSelectedPieceCount(sorted[0]);
         }
@@ -132,38 +215,21 @@ const ProductDetail = () => {
 
     loadProduct();
 
-    const hasRestoreState = Boolean(
-      location.state?.restoreScrollY !== undefined ||
-      window.history.state?.usr?.restoreScrollY !== undefined
-    );
-    let raf = null;
-    if (!hasRestoreState) {
-      // Instantly reset scroll to top without visible smooth scrolling animation
-      const html = document.documentElement;
-      const prevBehavior = html.style.scrollBehavior;
-      html.style.scrollBehavior = 'auto';
-      try {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      } catch (err) {
-        window.scrollTo(0, 0);
-      }
-      raf = requestAnimationFrame(() => {
-        html.style.scrollBehavior = prevBehavior;
-      });
-    }
-
     return () => {
       cancelled = true;
-      if (raf !== null) cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  // Defer "Complete Your Look" same-category fetch/render until scrolled near viewport
+  // Defer "Complete Your Look" same-category fetch/render until scrolled near viewport (or immediately when restoring scroll)
   useEffect(() => {
     const currentProductId = product?._id;
     const currentCategory = product?.category;
-    if (!currentProductId || !currentCategory) return undefined;
+    if (!currentProductId) return undefined;
+    if (!currentCategory) {
+      setRelatedLoaded(true);
+      return undefined;
+    }
 
     let cancelled = false;
     let fetched = false;
@@ -174,20 +240,25 @@ const ProductDetail = () => {
       try {
         const rel = await api.get(`/products?category=${encodeURIComponent(currentCategory)}`);
         if (cancelled) return;
-        setRelatedProducts(
-          (rel.data || []).filter((p) => p._id !== currentProductId && p.isActive !== false)
-        );
+        const filteredRelated = (rel.data || []).filter((p) => p._id !== currentProductId && p.isActive !== false);
+        setRelatedProducts(filteredRelated);
+        setCachedProductDetail([id, currentProductId, product?.name ? slugify(product.name) : null], {
+          relatedProducts: filteredRelated,
+          relatedLoaded: true,
+        });
       } catch (e) {
         if (!cancelled) console.error('Error fetching related products:', e);
+      } finally {
+        if (!cancelled) setRelatedLoaded(true);
       }
     };
 
     const el = relatedSentinelRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      const t = setTimeout(triggerRelated, 400);
+    const rect = el ? el.getBoundingClientRect() : null;
+    if (!el || hasRestoreTarget || (rect && rect.top <= window.innerHeight + 450) || typeof IntersectionObserver === 'undefined') {
+      triggerRelated();
       return () => {
         cancelled = true;
-        clearTimeout(t);
       };
     }
 
@@ -205,13 +276,13 @@ const ProductDetail = () => {
       cancelled = true;
       observer.disconnect();
     };
-  }, [product?._id, product?.category]);
+  }, [id, product?._id, product?.category, product?.name, hasRestoreTarget]);
 
-  // Defer loading all-catalog discovery products until user scrolls near the bottom section
+  // Defer loading all-catalog discovery products until Complete Your Look has settled and user is near bottom section
   useEffect(() => {
     const currentProductId = product?._id;
     const currentCategory = product?.category;
-    if (!currentProductId) return undefined;
+    if (!currentProductId || !relatedLoaded) return undefined;
 
     let cancelled = false;
     let fetched = false;
@@ -229,17 +300,21 @@ const ProductDetail = () => {
           grouped[p.category].push(p);
         });
         setProductsByCategory(grouped);
+        setCachedProductDetail([id, currentProductId, product?.name ? slugify(product.name) : null], {
+          productsByCategory: grouped,
+          discoveryLoaded: true,
+        });
       } catch (e) {
         if (!cancelled) console.error('Error fetching discovery products:', e);
       }
     };
 
     const el = discoverySentinelRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      const t = setTimeout(triggerFetch, 500);
+    const rect = el ? el.getBoundingClientRect() : null;
+    if (!el || (rect && rect.top <= window.innerHeight + 500) || typeof IntersectionObserver === 'undefined') {
+      triggerFetch();
       return () => {
         cancelled = true;
-        clearTimeout(t);
       };
     }
 
@@ -257,7 +332,7 @@ const ProductDetail = () => {
       cancelled = true;
       observer.disconnect();
     };
-  }, [product?._id, product?.category]);
+  }, [id, product?._id, product?.category, product?.name, relatedLoaded]);
 
   // Combined gallery thumbnails: showcase images first, followed by each color variant's images
   const allGalleryThumbnails = React.useMemo(() => {
@@ -521,7 +596,35 @@ const ProductDetail = () => {
     });
   };
 
-  if (!product) return <ProductDetailSkeleton />;
+  if (!product) {
+    if (hasRestoreTarget) {
+      return (
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              pointerEvents: 'none',
+              zIndex: 5,
+            }}
+          >
+            <div className="skeleton" style={{ width: 52, height: 52, borderRadius: '50%' }} />
+          </div>
+        </div>
+      );
+    }
+    return <ProductDetailSkeleton />;
+  }
 
   const currentGalleryIndex = Math.max(0, allGalleryThumbnails.findIndex(t => t.url === currentMainImageUrl));
 
@@ -1076,7 +1179,15 @@ const ProductDetail = () => {
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
                   <button
                     type="button"
-                    onClick={() => setRelatedVisibleCount((prev) => prev + 6)}
+                    onClick={() => {
+                      setRelatedVisibleCount((prev) => {
+                        const next = prev + 6;
+                        try {
+                          sessionStorage.setItem(`pg_pd_rel_count_${routeKey}`, String(next));
+                        } catch {}
+                        return next;
+                      });
+                    }}
                     className="pg-show-more-btn"
                   >
                     <span>Show {remainingCount} more</span>

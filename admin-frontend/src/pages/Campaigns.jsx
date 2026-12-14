@@ -389,11 +389,12 @@ const Campaigns = () => {
 
       {/* Top Metric Cards */}
       <div
+        className="dashboard-stats-grid"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
+          gap: 14,
+          marginBottom: 20,
         }}
       >
         <div className="campaign-stat-card">
@@ -1233,15 +1234,15 @@ const Campaigns = () => {
           background: var(--card-bg, #14131D);
           border: 1px solid var(--card-border, rgba(201, 168, 76, 0.12));
           border-radius: 14px;
-          padding: 18px;
+          padding: 14px 16px;
           display: flex;
           align-items: center;
-          gap: 14px;
+          gap: 12px;
         }
 
         .stat-icon-wrapper {
-          width: 44px;
-          height: 44px;
+          width: 38px;
+          height: 38px;
           border-radius: 10px;
           display: flex;
           align-items: center;
@@ -1250,13 +1251,16 @@ const Campaigns = () => {
         }
 
         .stat-label {
-          font-size: 0.75rem;
+          font-size: 0.7rem;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+          font-weight: 700;
           color: rgba(255, 255, 255, 0.6);
           display: block;
         }
 
         .stat-value {
-          font-size: 1.45rem;
+          font-size: 1.35rem;
           font-weight: 800;
           color: var(--text, #FFF);
           margin: 2px 0;

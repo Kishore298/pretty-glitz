@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
 /**
@@ -9,12 +9,15 @@ import { useLocation, useNavigationType } from 'react-router-dom';
  * 3. Restores exact previous scroll position instantly when:
  *    - Returning from Cart via "Continue Shopping" or link navigation (`restoreScrollY` in state).
  *    - Navigating back/forward via browser history (`POP` navigation).
- * 4. Micro-retries ensure positions lock in accurately even as async images or components mount.
- * 5. Resets to top (0, 0) on new forward (`PUSH`) navigations.
+ * 4. Keeps an artificial minHeight lock and ResizeObserver on #root until async sections
+ *    (such as ProductDetail + Complete Your Look) mount and reach targetY.
+ * 5. Resets to top (0, 0) on new forward (`PUSH`) navigations without overwriting the outgoing route's saved scroll.
  */
 const ScrollToTop = () => {
   const location = useLocation();
   const navType = useNavigationType();
+  const activeKeyRef = useRef(location.pathname + location.search);
+  const isRestoringRef = useRef(false);
 
   // Ensure manual scroll restoration globally
   useEffect(() => {
@@ -37,6 +40,7 @@ const ScrollToTop = () => {
     }
 
     const handleScroll = () => {
+      if (activeKeyRef.current !== currentKey || isRestoringRef.current) return;
       const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
       try {
         sessionStorage.setItem(`pg_pos_${currentKey}`, String(Math.round(scrollY)));
@@ -47,8 +51,9 @@ const ScrollToTop = () => {
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    // Record initial on mount
-    handleScroll();
+    if (!isRestoringRef.current) {
+      handleScroll();
+    }
 
     return () => {
       window.removeEventListener('scroll', handleScroll);
@@ -59,9 +64,13 @@ const ScrollToTop = () => {
   useLayoutEffect(() => {
     const html = document.documentElement;
     const prevBehavior = html.style.scrollBehavior;
-    html.style.scrollBehavior = 'auto';
+    const prevOverflowAnchor = html.style.overflowAnchor;
 
     const currentKey = location.pathname + location.search;
+    // Update activeKeyRef synchronously BEFORE scrolling so the outgoing route's scroll listener never records 0
+    activeKeyRef.current = currentKey;
+    html.style.scrollBehavior = 'auto';
+
     let targetY = null;
 
     // Explicit state restore request (e.g. from Cart Continue Shopping)
@@ -80,15 +89,18 @@ const ScrollToTop = () => {
       } catch {}
     }
 
-    if (targetY !== null) {
-      // Ensure the page document has enough height so the browser cannot clamp to footer during async loads
-      const requiredHeight = targetY + window.innerHeight + 100;
+    if (targetY !== null && targetY > 0) {
+      isRestoringRef.current = true;
+      html.style.overflowAnchor = 'none';
+
       const prevMinHeight = document.body.style.minHeight;
+      const requiredHeight = targetY + window.innerHeight + 120;
       if (document.documentElement.scrollHeight < requiredHeight) {
         document.body.style.minHeight = `${requiredHeight}px`;
       }
 
       const instantRestore = () => {
+        if (!isRestoringRef.current) return;
         try {
           window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
         } catch {
@@ -96,44 +108,100 @@ const ScrollToTop = () => {
         }
       };
 
-      instantRestore();
-      // Micro-retries to ensure lock-in as async product images/sections hydrate
-      const t1 = setTimeout(instantRestore, 30);
-      const t2 = setTimeout(instantRestore, 90);
-      const t3 = setTimeout(instantRestore, 180);
-      const t4 = setTimeout(() => {
-        instantRestore();
-        document.body.style.minHeight = prevMinHeight;
-      }, 350);
+      let cleanedUp = false;
+      let settleTimer = null;
+      let maxTimer = null;
+      let resizeObserver = null;
 
-      const raf = requestAnimationFrame(() => {
+      const finishRestore = (reapplyScroll = true) => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        clearTimeout(settleTimer);
+        clearTimeout(maxTimer);
+        if (resizeObserver) resizeObserver.disconnect();
+        window.removeEventListener('touchstart', onUserInteract);
+        window.removeEventListener('wheel', onUserInteract);
+        window.removeEventListener('keydown', onKeyInteract);
+
+        if (reapplyScroll) {
+          try {
+            window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+          } catch {
+            window.scrollTo(0, targetY);
+          }
+        }
+        document.body.style.minHeight = prevMinHeight;
+        if (reapplyScroll) {
+          try {
+            window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+          } catch {
+            window.scrollTo(0, targetY);
+          }
+        }
         html.style.scrollBehavior = prevBehavior;
-      });
+        html.style.overflowAnchor = prevOverflowAnchor;
+        isRestoringRef.current = false;
+      };
+
+      const onUserInteract = () => finishRestore(false);
+      const onKeyInteract = (e) => {
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+          finishRestore(false);
+        }
+      };
+
+      window.addEventListener('touchstart', onUserInteract, { passive: true });
+      window.addEventListener('wheel', onUserInteract, { passive: true });
+      window.addEventListener('keydown', onKeyInteract, { passive: true });
+
+      instantRestore();
+
+      const rootEl = document.getElementById('root') || document.body;
+      const checkHeightAndRestore = () => {
+        if (cleanedUp || !isRestoringRef.current) return;
+        instantRestore();
+        const contentHeight = rootEl ? rootEl.scrollHeight : document.documentElement.scrollHeight;
+        if (contentHeight >= targetY + window.innerHeight) {
+          clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => finishRestore(true), 160);
+        }
+      };
+
+      if (typeof ResizeObserver !== 'undefined' && rootEl) {
+        resizeObserver = new ResizeObserver(checkHeightAndRestore);
+        resizeObserver.observe(rootEl);
+      }
+
+      // Micro-retries for early hydration + 3.5s max fallback if page ends up shorter than targetY
+      const t1 = setTimeout(checkHeightAndRestore, 50);
+      const t2 = setTimeout(checkHeightAndRestore, 180);
+      const t3 = setTimeout(checkHeightAndRestore, 450);
+      maxTimer = setTimeout(() => finishRestore(true), 3500);
 
       return () => {
         clearTimeout(t1);
         clearTimeout(t2);
         clearTimeout(t3);
-        clearTimeout(t4);
-        document.body.style.minHeight = prevMinHeight;
-        cancelAnimationFrame(raf);
+        finishRestore(false);
       };
     }
 
-    // Default forward navigation: instant reset to top
-    if (navType !== 'POP') {
+    // Target is 0 or default forward navigation: instant reset to top
+    isRestoringRef.current = false;
+    if (targetY === 0 || navType !== 'POP') {
       try {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       } catch {
         window.scrollTo(0, 0);
       }
-
-      const raf = requestAnimationFrame(() => {
-        html.style.scrollBehavior = prevBehavior;
-      });
-
-      return () => cancelAnimationFrame(raf);
     }
+
+    const raf = requestAnimationFrame(() => {
+      html.style.scrollBehavior = prevBehavior;
+      html.style.overflowAnchor = prevOverflowAnchor;
+    });
+
+    return () => cancelAnimationFrame(raf);
   }, [location, navType]);
 
   return null;

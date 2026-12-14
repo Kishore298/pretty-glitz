@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import api from '../utils/api';
 import PageHeader from '../components/PageHeader';
+import PageWrapper from '../components/PageWrapper';
 import AdminDropdown from '../components/AdminDropdown';
 import ConfirmModal from '../components/ConfirmModal';
 import { getStorefrontUrl } from '../config/constants';
@@ -141,7 +142,7 @@ const TrafficAnalytics = () => {
       : 0;
 
   return (
-    <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '24px 20px 80px' }}>
+    <PageWrapper>
       {/* Page Header */}
       <PageHeader
         title="Storefront Traffic & Page Engagement"
@@ -233,125 +234,138 @@ const TrafficAnalytics = () => {
 
       {/* KPI Cards Grid */}
       <div
+        className="dashboard-stats-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 16,
-          marginBottom: 28,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: 14,
+          marginBottom: 22,
         }}
       >
         {/* Unique Device Visitors */}
         <div
+          className="stat-card"
           style={{
             background: '#12111A',
             border: '1px solid rgba(201, 168, 76, 0.2)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
             position: 'relative',
             overflow: 'hidden',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Unique Devices
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(201, 168, 76, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E8B923' }}>
-              <Users size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Unique Devices
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                {data.summary.totalUniqueVisitors.toLocaleString()}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(201, 168, 76, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E8B923', flexShrink: 0, marginLeft: 8 }}>
+              <Users size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.9rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            {data.summary.totalUniqueVisitors.toLocaleString()}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#7E7A8A', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#7E7A8A', marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
             <Sparkles size={12} color="#E8B923" /> Deduplicated physical devices
           </div>
         </div>
 
         {/* Total Page Views */}
         <div
+          className="stat-card"
           style={{
             background: '#12111A',
             border: '1px solid rgba(196, 56, 108, 0.2)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Total Page Hits
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(196, 56, 108, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#EC168C' }}>
-              <Eye size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Total Page Hits
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                {data.summary.totalViews.toLocaleString()}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(196, 56, 108, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#EC168C', flexShrink: 0, marginLeft: 8 }}>
+              <Eye size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.9rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            {data.summary.totalViews.toLocaleString()}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#7E7A8A', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#7E7A8A', marginTop: 6 }}>
             Aggregated storefront views
           </div>
         </div>
 
         {/* Avg Time Per Visitor */}
         <div
+          className="stat-card"
           style={{
             background: '#12111A',
             border: '1px solid rgba(138, 43, 226, 0.2)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Avg Time / Device
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(138, 43, 226, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#A855F7' }}>
-              <Clock size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Avg Time / Device
+              </div>
+              <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                {formatDuration(data.summary.avgDurationPerVisitor)}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(138, 43, 226, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#A855F7', flexShrink: 0, marginLeft: 8 }}>
+              <Clock size={16} />
             </div>
           </div>
-          <div style={{ fontSize: '1.9rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-            {formatDuration(data.summary.avgDurationPerVisitor)}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#7E7A8A', marginTop: 4 }}>
+          <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#7E7A8A', marginTop: 6 }}>
             Total active browsing time
           </div>
         </div>
 
         {/* Device Split (Mobile vs Desktop) */}
         <div
+          className="stat-card"
           style={{
             background: '#12111A',
             border: '1px solid rgba(59, 130, 246, 0.2)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Platform Split
-            </span>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6' }}>
-              <Smartphone size={18} />
+          <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9D97A8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Platform Split
+              </div>
+              <div className="stat-card-val" style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', fontFamily: 'Outfit, sans-serif' }}>
+                {totalPlatforms > 0 ? (
+                  <>
+                    <span style={{ fontSize: 'clamp(0.95rem, 3vw, 1.35rem)', fontWeight: 800, color: '#FAF9FC', lineHeight: 1.1 }}>
+                      {mobilePct}% <span style={{ fontSize: '0.68rem', fontWeight: 500, color: '#8E8A99' }}>Mob</span>
+                    </span>
+                    <span style={{ fontSize: 'clamp(0.82rem, 2.5vw, 1.1rem)', fontWeight: 700, color: '#A09CAE', lineHeight: 1.1 }}>
+                      {desktopPct}% <span style={{ fontSize: '0.66rem', fontWeight: 500, color: '#8E8A99' }}>Desk</span>
+                    </span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '0.92rem', fontWeight: 600, color: '#8E8A99' }}>
+                    No visits
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6', flexShrink: 0, marginLeft: 8 }}>
+              <Smartphone size={16} />
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-            {totalPlatforms > 0 ? (
-              <>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#FAF9FC' }}>
-                  {mobilePct}% <span style={{ fontSize: '0.8rem', fontWeight: 500, color: '#8E8A99' }}>Mobile</span>
-                </div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#A09CAE' }}>
-                  {desktopPct}% <span style={{ fontSize: '0.75rem', fontWeight: 500, color: '#8E8A99' }}>Desktop</span>
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: '#8E8A99' }}>
-                No visits recorded yet
-              </div>
-            )}
-          </div>
           {/* Progress bar */}
-          <div style={{ height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, marginTop: 10, overflow: 'hidden', display: 'flex' }}>
+          <div className="stat-card-footer" style={{ height: 5, background: 'rgba(255,255,255,0.08)', borderRadius: 3, marginTop: 8, overflow: 'hidden', display: 'flex' }}>
             <div style={{ width: `${totalPlatforms > 0 ? mobilePct : 0}%`, background: '#EC168C' }} />
             <div style={{ width: `${totalPlatforms > 0 ? desktopPct : 0}%`, background: '#3B82F6' }} />
           </div>
@@ -584,7 +598,7 @@ const TrafficAnalytics = () => {
         type="danger"
         loading={resetting}
       />
-    </div>
+    </PageWrapper>
   );
 };
 

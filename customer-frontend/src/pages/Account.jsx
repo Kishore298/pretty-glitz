@@ -270,6 +270,7 @@ const Account = () => {
       >
         {/* Top Identity Header */}
         <div
+          className="account-identity-header"
           style={{
             padding: '22px 22px 20px',
             background: isDark
@@ -279,13 +280,14 @@ const Account = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 14,
+            flexWrap: 'nowrap',
+            gap: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 0%' }}>
             {/* Monogram Avatar */}
             <div
+              className="account-avatar-ring"
               style={{
                 width: 56,
                 height: 56,
@@ -349,6 +351,7 @@ const Account = () => {
                 {displayName}
               </h1>
               <div
+                className="no-tel-underline"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -356,15 +359,17 @@ const Account = () => {
                   color: 'var(--text-secondary)',
                   fontSize: '0.82rem',
                   marginTop: 3,
+                  textDecoration: 'none',
                 }}
               >
-                <span>{formatDisplayPhone(user.mobile)}</span>
+                <span style={{ textDecoration: 'none' }}>{formatDisplayPhone(user.mobile)}</span>
               </div>
             </div>
           </div>
 
           <button
             type="button"
+            className="account-signout-btn"
             onClick={handleLogout}
             style={{
               display: 'inline-flex',
@@ -379,6 +384,7 @@ const Account = () => {
               fontWeight: 600,
               cursor: 'pointer',
               flexShrink: 0,
+              whiteSpace: 'nowrap',
               transition: 'all 0.2s ease',
             }}
           >
@@ -1236,6 +1242,21 @@ const Account = () => {
         .account-quick-chevron {
           color: var(--text-muted);
           flex-shrink: 0;
+        }
+        @media (max-width: 480px) {
+          .account-identity-header {
+            padding: 16px 14px !important;
+            gap: 10px !important;
+          }
+          .account-avatar-ring {
+            width: 46px !important;
+            height: 46px !important;
+          }
+          .account-signout-btn {
+            padding: 6px 11px !important;
+            font-size: 0.74rem !important;
+            gap: 5px !important;
+          }
         }
         @media (max-width: 440px) {
           .account-quick-cell {

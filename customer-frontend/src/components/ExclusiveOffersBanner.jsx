@@ -64,7 +64,7 @@ const ExclusiveOffersBanner = ({ className = '' }) => {
       className={`exclusive-offers-section ${className}`}
       style={{
         maxWidth: 1280,
-        margin: '50px auto 40px',
+        margin: '22px auto 28px',
         padding: '0 20px',
         boxSizing: 'border-box',
       }}

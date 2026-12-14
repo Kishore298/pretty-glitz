@@ -172,105 +172,106 @@ const ProductAnalytics = () => {
           marginBottom: 16,
         }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           {/* Left: Active Wishlists */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#ACA6B8', fontWeight: 600 }}>
+              <span className="stat-card-label" style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#ACA6B8', fontWeight: 700 }}>
                 Active Wishlists
               </span>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(225, 29, 72, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E11D48' }}>
-                <Heart size={14} />
+              <div className="stat-card-icon" style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(225, 29, 72, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E11D48' }}>
+                <Heart size={13} />
               </div>
             </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+            <div className="stat-card-val" style={{ fontSize: '1.35rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
               {summary?.totalActiveWishlistCount ?? 0}
-            </div>
-            <div style={{ fontSize: '0.7rem', color: '#8E879B' }}>
-              Saved right now
             </div>
           </div>
 
           {/* Right: Active User Carts */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', paddingLeft: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', paddingLeft: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#ACA6B8', fontWeight: 600 }}>
+              <span className="stat-card-label" style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#ACA6B8', fontWeight: 700 }}>
                 Active Carts
               </span>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(196, 56, 108, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C4386C' }}>
-                <ShoppingCart size={14} />
+              <div className="stat-card-icon" style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(196, 56, 108, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C4386C' }}>
+                <ShoppingCart size={13} />
               </div>
             </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+            <div className="stat-card-val" style={{ fontSize: '1.35rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
               {summary?.totalActiveCartUsers ?? 0}
-            </div>
-            <div style={{ fontSize: '0.7rem', color: '#8E879B' }}>
-              Across {summary?.totalActiveCartUnits ?? 0} live units
             </div>
           </div>
         </div>
       </div>
 
       <div
+        className="dashboard-stats-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-          gap: 18,
-          marginBottom: 28,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: 14,
+          marginBottom: 22,
         }}
       >
         {/* Desktop Cards for Active Wishlists & Active Carts */}
         <div className="analytics-kpi-desktop-cards">
           {/* Total Active Wishlists */}
           <div
+            className="stat-card"
             style={{
               background: 'var(--card-bg, #14131D)',
               border: '1px solid var(--card-border, rgba(201, 168, 76, 0.15))',
-              borderRadius: 18,
-              padding: '20px 22px',
+              borderRadius: 15,
+              padding: '14px 16px',
               position: 'relative',
               overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ACA6B8', fontWeight: 600 }}>
-                Active Wishlists
-              </span>
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(225, 29, 72, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E11D48' }}>
-                <Heart size={18} />
+            <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ minWidth: 0 }}>
+                <div className="stat-card-label" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#ACA6B8', fontWeight: 700, marginBottom: 4 }}>
+                  Active Wishlists
+                </div>
+                <div className="stat-card-val" style={{ fontSize: '1.6rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                  {summary?.totalActiveWishlistCount ?? 0}
+                </div>
+              </div>
+              <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(225, 29, 72, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E11D48', flexShrink: 0, marginLeft: 8 }}>
+                <Heart size={16} />
               </div>
             </div>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-              {summary?.totalActiveWishlistCount ?? 0}
-            </div>
-            <div style={{ fontSize: '0.76rem', color: '#8E879B', marginTop: 4 }}>
+            <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#8E879B', marginTop: 6 }}>
               Saved by customers right now
             </div>
           </div>
 
           {/* Total Active Carts */}
           <div
+            className="stat-card"
             style={{
               background: 'var(--card-bg, #14131D)',
               border: '1px solid var(--card-border, rgba(201, 168, 76, 0.15))',
-              borderRadius: 18,
-              padding: '20px 22px',
+              borderRadius: 15,
+              padding: '14px 16px',
               position: 'relative',
               overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ACA6B8', fontWeight: 600 }}>
-                Active User Carts
-              </span>
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(196, 56, 108, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C4386C' }}>
-                <ShoppingCart size={18} />
+            <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ minWidth: 0 }}>
+                <div className="stat-card-label" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#ACA6B8', fontWeight: 700, marginBottom: 4 }}>
+                  Active User Carts
+                </div>
+                <div className="stat-card-val" style={{ fontSize: '1.6rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif', lineHeight: 1.1 }}>
+                  {summary?.totalActiveCartUsers ?? 0}
+                </div>
+              </div>
+              <div className="stat-card-icon" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(196, 56, 108, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C4386C', flexShrink: 0, marginLeft: 8 }}>
+                <ShoppingCart size={16} />
               </div>
             </div>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
-              {summary?.totalActiveCartUsers ?? 0}
-            </div>
-            <div style={{ fontSize: '0.76rem', color: '#8E879B', marginTop: 4 }}>
+            <div className="stat-card-footer" style={{ fontSize: '0.74rem', color: '#8E879B', marginTop: 6 }}>
               Across {summary?.totalActiveCartUnits ?? 0} live item units
             </div>
           </div>
@@ -278,77 +279,79 @@ const ProductAnalytics = () => {
 
         {/* Top Wishlisted Product Highlight */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #14131D)',
             border: '1px solid var(--card-border, rgba(201, 168, 76, 0.15))',
-            borderRadius: 18,
-            padding: '20px 22px',
+            borderRadius: 15,
+            padding: '14px 16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ACA6B8', fontWeight: 600 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
+            <span className="stat-card-label" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#ACA6B8', fontWeight: 700 }}>
               Top Wishlisted
             </span>
-            <span style={{ fontSize: '0.75rem', padding: '3px 8px', borderRadius: 6, background: 'rgba(225, 29, 72, 0.12)', color: '#E11D48', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: 6, background: 'rgba(225, 29, 72, 0.12)', color: '#E11D48', fontWeight: 700, whiteSpace: 'nowrap' }}>
               {summary?.topWishlistedProduct ? `${summary.topWishlistedProduct.count} Saves` : 'None'}
             </span>
           </div>
           {summary?.topWishlistedProduct ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               {summary.topWishlistedProduct.image && (
                 <img
                   src={optimizeImageUrl(summary.topWishlistedProduct.image, 80)}
                   alt={summary.topWishlistedProduct.name}
-                  style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover' }}
+                  style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
                 />
               )}
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#FAF9FC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#FAF9FC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {summary.topWishlistedProduct.name}
                 </div>
-                <div style={{ fontSize: '0.76rem', color: '#C9A84C' }}>Highest organic desire</div>
+                <div className="stat-card-footer" style={{ fontSize: '0.72rem', color: '#C9A84C' }}>Highest organic desire</div>
               </div>
             </div>
           ) : (
-            <div style={{ fontSize: '0.85rem', color: '#8E879B' }}>No active wishlists yet</div>
+            <div style={{ fontSize: '0.78rem', color: '#8E879B' }}>No active wishlists</div>
           )}
         </div>
 
         {/* Top Carted Product Highlight */}
         <div
+          className="stat-card"
           style={{
             background: 'var(--card-bg, #14131D)',
             border: '1px solid var(--card-border, rgba(201, 168, 76, 0.15))',
-            borderRadius: 18,
-            padding: '20px 22px',
+            borderRadius: 15,
+            padding: '14px 16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ACA6B8', fontWeight: 600 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
+            <span className="stat-card-label" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#ACA6B8', fontWeight: 700 }}>
               Top In-Cart
             </span>
-            <span style={{ fontSize: '0.75rem', padding: '3px 8px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.12)', color: '#10B981', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.12)', color: '#10B981', fontWeight: 700, whiteSpace: 'nowrap' }}>
               {summary?.topCartedProduct ? `${summary.topCartedProduct.count} Carts` : 'None'}
             </span>
           </div>
           {summary?.topCartedProduct ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               {summary.topCartedProduct.image && (
                 <img
                   src={optimizeImageUrl(summary.topCartedProduct.image, 80)}
                   alt={summary.topCartedProduct.name}
-                  style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover' }}
+                  style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
                 />
               )}
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#FAF9FC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#FAF9FC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {summary.topCartedProduct.name}
                 </div>
-                <div style={{ fontSize: '0.76rem', color: '#10B981' }}>Highest purchase intent</div>
+                <div className="stat-card-footer" style={{ fontSize: '0.72rem', color: '#10B981' }}>Highest purchase intent</div>
               </div>
             </div>
           ) : (
-            <div style={{ fontSize: '0.85rem', color: '#8E879B' }}>No active carts yet</div>
+            <div style={{ fontSize: '0.78rem', color: '#8E879B' }}>No active carts</div>
           )}
         </div>
       </div>

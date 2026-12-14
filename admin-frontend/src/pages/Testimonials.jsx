@@ -235,40 +235,40 @@ const Testimonials = () => {
       </div>
 
       {/* ── Metric Cards ──────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 32 }}>
-        <div className="stat-card" style={{ padding: 20 }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+      <div className="dashboard-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 24 }}>
+        <div className="stat-card" style={{ padding: '14px 16px' }}>
+          <span className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block' }}>
             Total Testimonials
           </span>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--text-primary)', marginTop: 8 }}>
+          <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--text-primary)', marginTop: 6 }}>
             {totalReviews}
           </div>
         </div>
 
-        <div className="stat-card" style={{ padding: 20 }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#10B981', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <CheckCircle2 size={14} /> Active on Storefront
+        <div className="stat-card" style={{ padding: '14px 16px' }}>
+          <span className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10B981', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <CheckCircle2 size={13} /> Active on Storefront
           </span>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: '#10B981', marginTop: 8 }}>
+          <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: '#10B981', marginTop: 6 }}>
             {activeReviews}
           </div>
         </div>
 
-        <div className="stat-card" style={{ padding: 20 }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <XCircle size={14} /> Hidden / Inactive
+        <div className="stat-card" style={{ padding: '14px 16px' }}>
+          <span className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <XCircle size={13} /> Hidden / Inactive
           </span>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--text-muted)', marginTop: 8 }}>
+          <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--text-muted)', marginTop: 6 }}>
             {inactiveReviews}
           </div>
         </div>
 
-        <div className="stat-card" style={{ padding: 20 }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-gold)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Star size={14} fill="var(--accent-gold)" /> Average Rating
+        <div className="stat-card" style={{ padding: '14px 16px' }}>
+          <span className="stat-card-label" style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-gold)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <Star size={13} fill="var(--accent-gold)" /> Average Rating
           </span>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--accent-gold)', marginTop: 8 }}>
-            {avgRating} <span style={{ fontSize: '1.1rem', fontWeight: 600, opacity: 0.8 }}>/ 5.0</span>
+          <div className="stat-card-val" style={{ fontSize: '1.55rem', fontWeight: 800, fontFamily: 'Outfit, sans-serif', color: 'var(--accent-gold)', marginTop: 6 }}>
+            {avgRating} <span style={{ fontSize: '0.95rem', fontWeight: 600, opacity: 0.8 }}>/ 5.0</span>
           </div>
         </div>
       </div>

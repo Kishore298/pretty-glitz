@@ -25,7 +25,7 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
     <div
       className="stat-card"
       style={{
-        padding: '24px 26px',
+        padding: '15px 18px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -33,7 +33,7 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
         boxSizing: 'border-box',
         background: 'var(--surface-primary, #14131E)',
         border: '1px solid var(--card-border, rgba(201, 168, 76, 0.12))',
-        borderRadius: 18,
+        borderRadius: 15,
         transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
       onMouseEnter={(e) => {
@@ -47,17 +47,17 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
         e.currentTarget.style.boxShadow = 'none';
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="stat-card-top" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
         <div style={{ minWidth: 0 }}>
           <p
             className="stat-card-label"
             style={{
-              fontSize: '0.74rem',
+              fontSize: '0.7rem',
               color: 'var(--text-muted, #6E687A)',
               fontWeight: 700,
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
-              margin: '0 0 6px',
+              margin: '0 0 4px',
             }}
           >
             {label}
@@ -65,7 +65,7 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
           <div
             className="stat-card-val"
             style={{
-              fontSize: '2.4rem',
+              fontSize: '1.85rem',
               fontWeight: 800,
               color: 'var(--text-primary, #FAF9FC)',
               fontFamily: 'Outfit, sans-serif',
@@ -78,19 +78,19 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
         <div
           className="stat-card-icon"
           style={{
-            width: 48,
-            height: 48,
-            borderRadius: 14,
+            width: 38,
+            height: 38,
+            borderRadius: 11,
             background: color,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             boxShadow: '0 6px 20px rgba(0, 0, 0, 0.25)',
             flexShrink: 0,
-            marginLeft: 12,
+            marginLeft: 10,
           }}
         >
-          <Icon size={22} color="white" />
+          <Icon size={18} color="white" />
         </div>
       </div>
 
@@ -100,13 +100,13 @@ const StatCard = ({ label, value, subtext, icon: Icon, color, to, badge }) => (
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingTop: 14,
+          paddingTop: 10,
           borderTop: '1px solid rgba(255, 255, 255, 0.06)',
           gap: 8,
           flexWrap: 'wrap',
         }}
       >
-        <span className="stat-card-subtext" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+        <span className="stat-card-subtext" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
           {subtext}
         </span>
         {badge && (
@@ -264,9 +264,9 @@ const Dashboard = () => {
           className="dashboard-stats-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: 20,
-            marginBottom: 44,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: 14,
+            marginBottom: 28,
           }}
         >
           <StatCard
