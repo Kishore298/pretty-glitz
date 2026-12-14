@@ -299,56 +299,79 @@ const dispatchWhatsApp = async ({ to, text = '', template = null, imageUrl = '',
 
   const postData = JSON.stringify(payloadObj);
 
-  return new Promise((resolve, reject) => {
-    const options = {
-      hostname: 'graph.facebook.com',
-      port: 443,
-      path: `/${apiVersion}/${phoneNumberId}/messages`,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Length': Buffer.byteLength(postData),
-      },
-    };
+  const sendAttempt = () =>
+    new Promise((resolve, reject) => {
+      const options = {
+        hostname: 'graph.facebook.com',
+        port: 443,
+        path: `/${apiVersion}/${phoneNumberId}/messages`,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Length': Buffer.byteLength(postData),
+        },
+      };
 
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', (chunk) => {
-        data += chunk;
-      });
-      res.on('end', () => {
-        try {
-          const parsed = JSON.parse(data);
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            console.log(`[WhatsApp Cloud API] Dispatched to +${cleanPhone}:`, parsed.messages?.[0]?.id);
-            resolve({
-              success: true,
-              simulated: false,
-              templateUsed: template?.name || null,
-              messageId: parsed.messages?.[0]?.id,
-              to: cleanPhone,
-            });
-          } else {
-            console.warn('[WhatsApp Cloud API] Meta API response error:', JSON.stringify(parsed));
-            const details = parsed.error?.error_data?.details;
-            const errMsg = parsed.error?.message || `Meta API HTTP ${res.statusCode}`;
-            reject(new Error(details ? `${errMsg} — ${details}` : errMsg));
+      const req = https.request(options, (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data || '{}');
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              console.log(`[WhatsApp Cloud API] Dispatched to +${cleanPhone}:`, parsed.messages?.[0]?.id);
+              resolve({
+                success: true,
+                simulated: false,
+                templateUsed: template?.name || null,
+                messageId: parsed.messages?.[0]?.id,
+                to: cleanPhone,
+              });
+            } else {
+              console.warn('[WhatsApp Cloud API] Meta API response error:', JSON.stringify(parsed));
+              const details = parsed.error?.error_data?.details;
+              const errMsg = parsed.error?.message || `Meta API HTTP ${res.statusCode}`;
+              const err = new Error(details ? `${errMsg} — ${details}` : errMsg);
+              err.metaCode = parsed.error?.code;
+              err.statusCode = res.statusCode;
+              err.fbtraceId = parsed.error?.fbtrace_id;
+              reject(err);
+            }
+          } catch {
+            reject(new Error(`Failed to parse Meta API response: ${data}`));
           }
-        } catch {
-          reject(new Error(`Failed to parse Meta API response: ${data}`));
-        }
+        });
       });
+
+      req.on('error', (err) => {
+        console.error('[WhatsApp Cloud API] Network error:', err.message);
+        reject(err);
+      });
+
+      req.write(postData);
+      req.end();
     });
 
-    req.on('error', (err) => {
-      console.error('[WhatsApp Cloud API] Network error:', err.message);
-      reject(err);
-    });
-
-    req.write(postData);
-    req.end();
-  });
+  // Retry once after brief backoff if Meta returns transient catch-all #131000 or 5xx
+  const maxAttempts = 2;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await sendAttempt();
+    } catch (err) {
+      lastErr = err;
+      const isTransientMeta = err.metaCode === 131000 || (err.statusCode >= 500 && err.statusCode < 600);
+      if (attempt < maxAttempts && isTransientMeta) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 };
 
 /**
