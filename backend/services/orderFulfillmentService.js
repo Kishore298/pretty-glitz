@@ -11,6 +11,7 @@ const { sendFcmToCustomer } = require('./firebaseService');
 const { emitToAdmin } = require('../config/socket');
 const whatsappService = require('./whatsappService');
 const razorpayService = require('./razorpayService');
+const { getShippingConfig, calculateCartShippingUnits } = require('./shippingService');
 
 /**
  * Generates sequential yearly Order IDs in `PG-YYYY-0000` format (starting at 0001).
@@ -50,7 +51,7 @@ const generateOrderId = async () => {
  * resolves authoritative unit prices (ignoring any client-supplied prices),
  * and verifies live stock availability prior to opening payment checkout.
  */
-const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = {}) => {
+const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0, shippingConfig = null } = {}) => {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new Error('Order must contain at least one item.');
   }
@@ -69,6 +70,7 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
   const prodMap = new Map(prodDocs.map((doc) => [doc._id.toString(), doc]));
 
   const resolvedItems = [];
+  const shippingUnitInputs = [];
   const variantBucketTotals = new Map();
 
   for (const rawItem of rawItems) {
@@ -200,7 +202,20 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
       image: resolvedImage,
       variantKey: rawItem.variantKey || '',
     });
+
+    shippingUnitInputs.push({
+      product: prodDoc,
+      name: prodDoc.name,
+      category: prodDoc.category,
+      packagingType: prodDoc.packagingType || '',
+      packagingQuantity: prodDoc.packagingQuantity || 1,
+      pieceCount: resolvedPieceCount,
+      quantity,
+    });
   }
+
+  const resolvedConfig = shippingConfig || (await getShippingConfig());
+  const shippingUnitsSummary = calculateCartShippingUnits(shippingUnitInputs, resolvedConfig);
 
   const subtotalRupees = resolvedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
   const safeShippingRupees = Math.max(0, Number(shippingRupees) || 0);
@@ -213,6 +228,9 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0 } = 
     shippingRupees: safeShippingRupees,
     totalAmountRupees,
     amountPaise,
+    shippingUnits: shippingUnitsSummary.totalUnits,
+    isBulkShippingTier: shippingUnitsSummary.isBulkTier,
+    shippingUnitsSummary,
   };
 };
 

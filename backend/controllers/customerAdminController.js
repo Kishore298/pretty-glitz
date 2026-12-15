@@ -1,32 +1,81 @@
+const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const User = require('../models/User');
+const Cart = require('../models/Cart');
+const Wishlist = require('../models/Wishlist');
+const Product = require('../models/Product');
 const whatsappService = require('../services/whatsappService');
+const {
+  normalizeCustomerMobile,
+  formatDisplayPhone,
+  buildMobileLookupVariants,
+  toWhatsAppDigits,
+} = require('../utils/phoneHelper');
+
+const canonicalCustomerKey = (raw) => {
+  const norm = normalizeCustomerMobile(raw);
+  if (norm) return norm;
+  return String(raw || '').replace(/\D/g, '').slice(-10);
+};
 
 /**
  * GET /api/admin/customers
- * Aggregates all customer accounts and order records to provide actionable business intelligence.
+ * Aggregates all customer accounts, order records, and saved cart/wishlist counts.
  */
 const getCustomers = async (req, res) => {
   try {
-    const { search, sortBy = 'totalSpend', sortOrder = 'desc', page = 1, limit = 50 } = req.query;
+    const { search, sortBy = 'totalSpend', sortOrder = 'desc' } = req.query;
 
-    // 1. Fetch all orders (active & completed)
-    const orders = await Order.find({}).sort({ createdAt: -1 }).lean();
+    // Fetch orders, registered customers, carts, wishlists, and existing product IDs in parallel
+    const [orders, registeredUsers, carts, wishlists, existingProducts] = await Promise.all([
+      Order.find({}).sort({ createdAt: -1 }).lean(),
+      User.find({ role: 'customer' }).lean(),
+      Cart.find({}).select('userId items.product items.quantity').lean(),
+      Wishlist.find({}).select('userId products').lean(),
+      Product.find({}).select('_id').lean(),
+    ]);
 
-    // 2. Fetch all registered customer users
-    const registeredUsers = await User.find({ role: 'customer' }).lean();
+    const existingProductIds = new Set(existingProducts.map((p) => String(p._id)));
 
-    // Map by cleaned 10-digit mobile number
+    const cartStatsByUserId = new Map();
+    carts.forEach((c) => {
+      if (!c.userId) return;
+      const items = (Array.isArray(c.items) ? c.items : []).filter(
+        (item) => item && item.product && existingProductIds.has(String(item.product))
+      );
+      const totalQty = items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
+      cartStatsByUserId.set(String(c.userId), {
+        totalQty,
+        distinctCount: items.length,
+      });
+    });
+
+    const wishlistCountByUserId = new Map();
+    wishlists.forEach((w) => {
+      if (!w.userId) return;
+      const products = (Array.isArray(w.products) ? w.products : []).filter(
+        (pid) => pid && existingProductIds.has(String(pid))
+      );
+      wishlistCountByUserId.set(String(w.userId), products.length);
+    });
+
+    // Map by canonical phone key (10-digit Indian or +<E.164> international)
     const customerMap = new Map();
 
     // Add registered users first
     registeredUsers.forEach((u) => {
-      const cleanPhone = String(u.mobile || '').replace(/\D/g, '').slice(-10);
-      if (cleanPhone) {
-        customerMap.set(cleanPhone, {
+      const key = canonicalCustomerKey(u.mobile);
+      if (key) {
+        const uid = String(u._id);
+        const cartStats = cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 };
+        const wishlistCount = wishlistCountByUserId.get(uid) || 0;
+        customerMap.set(key, {
           id: u._id,
+          userId: u._id,
           name: u.name || 'Customer',
-          phone: cleanPhone,
+          phone: key,
+          displayPhone: formatDisplayPhone(u.mobile || key),
+          waDigits: toWhatsAppDigits(u.mobile || key),
           isRegistered: true,
           registeredAt: u.createdAt,
           totalOrders: 0,
@@ -37,6 +86,9 @@ const getCustomers = async (req, res) => {
           firstOrderDate: null,
           city: '',
           address: '',
+          cartItemsCount: cartStats.totalQty,
+          cartDistinctCount: cartStats.distinctCount,
+          wishlistItemsCount: wishlistCount,
         });
       }
     });
@@ -44,19 +96,25 @@ const getCustomers = async (req, res) => {
     // Aggregate orders
     orders.forEach((ord) => {
       const rawPhone = ord.customer?.mobile || ord.customerPhone || ord.shippingAddress?.phone || '';
-      const cleanPhone = String(rawPhone).replace(/\D/g, '').slice(-10);
-      if (!cleanPhone) return;
+      const key = canonicalCustomerKey(rawPhone);
+      if (!key) return;
 
       const ordCustomerName = ord.customer?.name || ord.customerName || ord.shippingAddress?.fullName || '';
       const ordCity = ord.customer?.city || ord.customerCity || ord.shippingAddress?.city || '';
       const ordAddress = ord.customer?.address || ord.customerAddress || ord.shippingAddress?.streetAddress || '';
 
-      let cust = customerMap.get(cleanPhone);
+      let cust = customerMap.get(key);
       if (!cust) {
+        const uid = ord.userId ? String(ord.userId) : '';
+        const cartStats = uid ? (cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 }) : { totalQty: 0, distinctCount: 0 };
+        const wishlistCount = uid ? (wishlistCountByUserId.get(uid) || 0) : 0;
         cust = {
           id: ord.userId || null,
+          userId: ord.userId || null,
           name: ordCustomerName || 'Guest Customer',
-          phone: cleanPhone,
+          phone: key,
+          displayPhone: formatDisplayPhone(rawPhone || key),
+          waDigits: toWhatsAppDigits(rawPhone || key),
           isRegistered: false,
           registeredAt: null,
           totalOrders: 0,
@@ -67,8 +125,19 @@ const getCustomers = async (req, res) => {
           firstOrderDate: null,
           city: '',
           address: '',
+          cartItemsCount: cartStats.totalQty,
+          cartDistinctCount: cartStats.distinctCount,
+          wishlistItemsCount: wishlistCount,
         };
-        customerMap.set(cleanPhone, cust);
+        customerMap.set(key, cust);
+      } else if (!cust.userId && ord.userId) {
+        const uid = String(ord.userId);
+        cust.id = ord.userId;
+        cust.userId = ord.userId;
+        const cartStats = cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 };
+        cust.cartItemsCount = cartStats.totalQty;
+        cust.cartDistinctCount = cartStats.distinctCount;
+        cust.wishlistItemsCount = wishlistCountByUserId.get(uid) || 0;
       }
 
       // Update name if customer has a more specific name on order
@@ -115,7 +184,8 @@ const getCustomers = async (req, res) => {
       customerList = customerList.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
-          c.phone.includes(q) ||
+          c.phone.toLowerCase().includes(q) ||
+          (c.displayPhone && c.displayPhone.toLowerCase().includes(q)) ||
           (c.city && c.city.toLowerCase().includes(q))
       );
     }
@@ -169,33 +239,141 @@ const getCustomerOrders = async (req, res) => {
     const { phone } = req.params;
     if (!phone) return res.status(400).json({ message: 'Phone number is required.' });
 
-    const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+    const canonical = canonicalCustomerKey(phone);
+    const variants = buildMobileLookupVariants(canonical);
+    if (!variants.includes(phone)) variants.push(phone);
 
     const orders = await Order.find({
       $or: [
-        { 'customer.mobile': cleanPhone },
-        { 'customer.mobile': `+91${cleanPhone}` },
-        { 'customer.mobile': `91${cleanPhone}` },
-        { customerPhone: cleanPhone },
-        { customerPhone: `+91${cleanPhone}` },
-        { 'shippingAddress.phone': cleanPhone },
+        { 'customer.mobile': { $in: variants } },
+        { customerPhone: { $in: variants } },
+        { 'shippingAddress.phone': { $in: variants } },
       ],
     })
       .sort({ createdAt: -1 })
       .lean();
 
     // Registered user profile if available
-    const user = await User.findOne({ mobile: cleanPhone, role: 'customer' }).select('-password').lean();
+    const user = await User.findOne({ mobile: { $in: variants }, role: 'customer' }).select('-password').lean();
 
     return res.status(200).json({
       success: true,
-      phone: cleanPhone,
+      phone: canonical,
       user,
       orders,
     });
   } catch (err) {
     console.error('[customerAdminController] getCustomerOrders error:', err);
     return res.status(500).json({ message: 'Failed to retrieve customer order details.' });
+  }
+};
+
+/**
+ * GET /api/admin/customers/:identifier/bag-wishlist
+ * Retrieves saved Cart items and Wishlist products for a customer (by userId or phone).
+ */
+const getCustomerBagAndWishlist = async (req, res) => {
+  try {
+    const { identifier } = req.params;
+    const { userId: queryUserId } = req.query;
+
+    let user = null;
+    if (queryUserId && mongoose.Types.ObjectId.isValid(queryUserId)) {
+      user = await User.findOne({ _id: queryUserId, role: 'customer' }).select('-password').lean();
+    } else if (identifier && mongoose.Types.ObjectId.isValid(identifier)) {
+      user = await User.findOne({ _id: identifier, role: 'customer' }).select('-password').lean();
+    }
+
+    if (!user && identifier) {
+      const canonical = canonicalCustomerKey(identifier);
+      const variants = buildMobileLookupVariants(canonical);
+      if (!variants.includes(identifier)) variants.push(identifier);
+      user = await User.findOne({ mobile: { $in: variants }, role: 'customer' }).select('-password').lean();
+    }
+
+    if (!user) {
+      return res.status(200).json({
+        success: true,
+        isRegistered: false,
+        cartItems: [],
+        wishlistItems: [],
+        cartTotal: 0,
+      });
+    }
+
+    const [cart, wishlist] = await Promise.all([
+      Cart.findOne({ userId: user._id })
+        .populate('items.product', 'name price originalPrice images category inStock isActive colorVariants')
+        .lean(),
+      Wishlist.findOne({ userId: user._id })
+        .populate('products', 'name price originalPrice images category inStock isActive colorVariants')
+        .lean(),
+    ]);
+
+    const cartItems = (cart?.items || [])
+      .filter((item) => item && item.product)
+      .map((item) => {
+        const p = item.product;
+        let resolvedImage = p.images?.[0]?.url || '';
+        if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
+          const matchedColor =
+            (item.colorVariantId &&
+              p.colorVariants.find((c) => String(c._id) === String(item.colorVariantId))) ||
+            (item.colorName &&
+              p.colorVariants.find(
+                (c) => String(c.colorName || '').trim().toLowerCase() === String(item.colorName).trim().toLowerCase()
+              ));
+          if (matchedColor?.images?.[0]?.url) {
+            resolvedImage = matchedColor.images[0].url;
+          } else if (!resolvedImage && p.colorVariants[0]?.images?.[0]?.url) {
+            resolvedImage = p.colorVariants[0].images[0].url;
+          }
+        }
+        const unitPrice = Number(item.price ?? p.price ?? 0);
+        const qty = Number(item.quantity) || 1;
+        return {
+          _id: item._id,
+          productId: p._id,
+          name: p.name,
+          category: p.category || '',
+          image: resolvedImage,
+          colorName: item.colorName || null,
+          size: item.size || null,
+          pieceCount: item.pieceCount || null,
+          quantity: qty,
+          price: unitPrice,
+          lineTotal: unitPrice * qty,
+          inStock: p.isActive !== false && p.inStock !== false,
+        };
+      });
+
+    const wishlistItems = (wishlist?.products || [])
+      .filter(Boolean)
+      .map((p) => ({
+        productId: p._id,
+        name: p.name,
+        category: p.category || '',
+        price: Number(p.price || 0),
+        originalPrice: p.originalPrice != null ? Number(p.originalPrice) : null,
+        image: p.images?.[0]?.url || p.colorVariants?.[0]?.images?.[0]?.url || '',
+        inStock: p.isActive !== false && p.inStock !== false,
+        isActive: p.isActive !== false,
+      }));
+
+    const cartTotal = cartItems.reduce((sum, i) => sum + i.lineTotal, 0);
+
+    return res.status(200).json({
+      success: true,
+      isRegistered: true,
+      cartUpdatedAt: cart?.updatedAt || null,
+      wishlistUpdatedAt: wishlist?.updatedAt || null,
+      cartItems,
+      wishlistItems,
+      cartTotal,
+    });
+  } catch (err) {
+    console.error('[customerAdminController] getCustomerBagAndWishlist error:', err);
+    return res.status(500).json({ message: 'Failed to retrieve customer cart and wishlist.' });
   }
 };
 
@@ -247,5 +425,6 @@ const sendCustomerWhatsAppOffer = async (req, res) => {
 module.exports = {
   getCustomers,
   getCustomerOrders,
+  getCustomerBagAndWishlist,
   sendCustomerWhatsAppOffer,
 };

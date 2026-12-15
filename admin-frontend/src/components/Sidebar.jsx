@@ -18,7 +18,8 @@ import {
   BellRing,
   Users,
   Activity,
-  Send
+  Send,
+  Truck
 } from 'lucide-react';
 
 const navGroups = [
@@ -49,6 +50,7 @@ const navGroups = [
       { to: '/banners', label: 'Hero Banners', Icon: Image },
       { to: '/offers', label: 'Special Offers', Icon: Tag },
       { to: '/testimonials', label: 'Testimonials', Icon: MessageSquareQuote },
+      { to: '/shipping-settings', label: 'Shipping Rates', Icon: Truck },
     ]
   }
 ];

@@ -1,4 +1,5 @@
 const rateLimit = require('express-rate-limit');
+const { normalizeCustomerMobile } = require('../utils/phoneHelper');
 
 /**
  * Escapes special regular-expression metacharacters from untrusted search/category strings
@@ -126,10 +127,60 @@ const createJsonLimiter = (windowMs, max, message) =>
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    handler: (_req, res) => {
-      res.status(429).json({ success: false, message });
+    handler: (req, res) => {
+      const resetTime = req.rateLimit?.resetTime ? new Date(req.rateLimit.resetTime).getTime() : 0;
+      const retryAfter = resetTime > Date.now()
+        ? Math.max(1, Math.ceil((resetTime - Date.now()) / 1000))
+        : Math.ceil(windowMs / 1000);
+      res.set('Retry-After', String(retryAfter));
+      res.status(429).json({ success: false, message, retryAfter });
     },
   });
+
+/**
+ * In-memory sliding-window rate limiter keyed by normalized WhatsApp mobile number.
+ * Prevents OTP bombing / brute force against a single phone number even across rotating IPs.
+ */
+const createPhoneSlidingLimiter = ({ windows, message }) => {
+  const MAX_TRACKED_NUMBERS = 10000;
+  const store = new Map();
+
+  return (req, res, next) => {
+    const rawMobile = req.body?.mobile || req.body?.phone;
+    if (!rawMobile) return next();
+
+    const rawCc = req.body?.countryCode || req.body?.dialCode || '';
+    const cleanMobile = normalizeCustomerMobile(rawMobile, rawCc);
+    if (!cleanMobile) return next();
+
+    const now = Date.now();
+    const maxWindowMs = Math.max(...windows.map((w) => w.windowMs));
+    let timestamps = (store.get(cleanMobile) || []).filter((ts) => now - ts < maxWindowMs);
+
+    for (const rule of windows) {
+      const recent = timestamps.filter((ts) => now - ts < rule.windowMs);
+      if (recent.length >= rule.max) {
+        const oldestInWindow = recent[0];
+        const retryAfter = Math.max(1, Math.ceil((oldestInWindow + rule.windowMs - now) / 1000));
+        res.set('Retry-After', String(retryAfter));
+        return res.status(429).json({
+          success: false,
+          message: rule.message || message,
+          retryAfter,
+        });
+      }
+    }
+
+    if (store.size >= MAX_TRACKED_NUMBERS && !store.has(cleanMobile)) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey) store.delete(oldestKey);
+    }
+
+    timestamps.push(now);
+    store.set(cleanMobile, timestamps);
+    return next();
+  };
+};
 
 const adminLoginLimiter = createJsonLimiter(
   15 * 60 * 1000,
@@ -137,17 +188,47 @@ const adminLoginLimiter = createJsonLimiter(
   'Too many admin login attempts. Please wait 15 minutes and try again.'
 );
 
+// Standard OTP Rate Limits:
+// - Per IP: max 10 sends per 15 min, max 15 verification attempts per 15 min
+// - Per Mobile: max 5 sends per 15 min & 10 sends per hour; max 10 verify attempts per 15 min
 const otpSendLimiter = createJsonLimiter(
   15 * 60 * 1000,
-  12,
+  10,
   'Too many OTP requests from this network. Please wait a few minutes and try again.'
 );
 
 const otpVerifyLimiter = createJsonLimiter(
   15 * 60 * 1000,
-  20,
-  'Too many OTP verification attempts. Please wait 15 minutes and try again.'
+  15,
+  'Too many OTP verification attempts from this network. Please wait 15 minutes and try again.'
 );
+
+const otpSendPhoneLimiter = createPhoneSlidingLimiter({
+  windows: [
+    {
+      windowMs: 15 * 60 * 1000,
+      max: 5,
+      message: 'Too many OTP requests for this number. Please wait 15 minutes and try again.',
+    },
+    {
+      windowMs: 60 * 60 * 1000,
+      max: 10,
+      message: 'Hourly OTP limit reached for this number. Please try again after some time.',
+    },
+  ],
+  message: 'Too many OTP requests for this mobile number. Please wait before trying again.',
+});
+
+const otpVerifyPhoneLimiter = createPhoneSlidingLimiter({
+  windows: [
+    {
+      windowMs: 15 * 60 * 1000,
+      max: 10,
+      message: 'Too many verification attempts for this number. Please wait 15 minutes and try again.',
+    },
+  ],
+  message: 'Too many verification attempts for this mobile number.',
+});
 
 const paymentLimiter = createJsonLimiter(
   15 * 60 * 1000,
@@ -168,6 +249,8 @@ module.exports = {
   adminLoginLimiter,
   otpSendLimiter,
   otpVerifyLimiter,
+  otpSendPhoneLimiter,
+  otpVerifyPhoneLimiter,
   paymentLimiter,
   publicFormLimiter,
 };

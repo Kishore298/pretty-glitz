@@ -7,6 +7,7 @@ import {
   Phone,
   MapPin,
   ShoppingBag,
+  Heart,
   TrendingUp,
   DollarSign,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import api from '../utils/api';
+import { optimizeImageUrl } from '../utils/cloudinary';
 import PageHeader from '../components/PageHeader';
 import PageWrapper from '../components/PageWrapper';
 import AdminDropdown from '../components/AdminDropdown';
@@ -42,6 +44,15 @@ const OFFER_TEMPLATES = [
   },
 ];
 
+const API_ORIGIN = (process.env.REACT_APP_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+
+const resolveMediaSrc = (url) => {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url)) return optimizeImageUrl(url, 200);
+  if (url.startsWith('/')) return `${API_ORIGIN}${url}`;
+  return url;
+};
+
 const Customers = () => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
@@ -57,11 +68,16 @@ const Customers = () => {
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'REPEAT' | 'HIGH_SPEND'
   const [sortBy, setSortBy] = useState('totalSpend'); // 'totalSpend' | 'totalOrders' | 'lastOrderDate'
 
-  // Selected customer for order history drawer
+  // Selected customer for order history & cart/wishlist drawer
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('orders'); // 'orders' | 'bag'
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [customerOrders, setCustomerOrders] = useState([]);
   const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [loadingBagWishlist, setLoadingBagWishlist] = useState(false);
+  const [customerBag, setCustomerBag] = useState([]);
+  const [customerBagTotal, setCustomerBagTotal] = useState(0);
+  const [customerWishlist, setCustomerWishlist] = useState([]);
 
   // Custom WhatsApp Offer Modal State
   const [offerModalOpen, setOfferModalOpen] = useState(false);
@@ -148,22 +164,43 @@ const Customers = () => {
     fetchCustomers();
   }, [fetchCustomers]);
 
-  // Load orders for a specific customer
-  const handleOpenCustomer = async (cust) => {
+  // Load orders + cart & wishlist for a specific customer
+  const handleOpenCustomer = async (cust, initialTab = 'orders') => {
     setSelectedCustomer(cust);
+    setDrawerTab(initialTab);
     setLoadingOrders(true);
+    setLoadingBagWishlist(true);
     setExpandedOrderId(null);
-    try {
-      const res = await api.get(`/admin/customers/${cust.phone}/orders`);
-      if (res.data?.success) {
-        setCustomerOrders(res.data.orders || []);
-      }
-    } catch (err) {
-      console.error('Error fetching customer orders:', err);
+    setCustomerOrders([]);
+    setCustomerBag([]);
+    setCustomerBagTotal(0);
+    setCustomerWishlist([]);
+
+    const identifier = cust.userId || cust.id || cust.phone;
+    const [ordersRes, bagRes] = await Promise.allSettled([
+      api.get(`/admin/customers/${encodeURIComponent(cust.phone)}/orders`),
+      api.get(`/admin/customers/${encodeURIComponent(identifier)}/bag-wishlist`, {
+        params: cust.userId || cust.id ? { userId: cust.userId || cust.id } : undefined,
+      }),
+    ]);
+
+    if (ordersRes.status === 'fulfilled' && ordersRes.value.data?.success) {
+      setCustomerOrders(ordersRes.value.data.orders || []);
+    } else if (ordersRes.status === 'rejected') {
+      console.error('Error fetching customer orders:', ordersRes.reason);
       toast.error('Failed to load customer orders');
-    } finally {
-      setLoadingOrders(false);
     }
+    setLoadingOrders(false);
+
+    if (bagRes.status === 'fulfilled' && bagRes.value.data?.success) {
+      setCustomerBag(bagRes.value.data.cartItems || []);
+      setCustomerBagTotal(bagRes.value.data.cartTotal || 0);
+      setCustomerWishlist(bagRes.value.data.wishlistItems || []);
+    } else if (bagRes.status === 'rejected') {
+      console.error('Error fetching customer cart/wishlist:', bagRes.reason);
+      toast.error('Failed to load customer cart & wishlist');
+    }
+    setLoadingBagWishlist(false);
   };
 
   // Filtered list based on tab
@@ -531,7 +568,7 @@ const Customers = () => {
                           </div>
                           <div style={{ fontSize: '0.78rem', color: '#ACA6B8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                             <Phone size={12} />
-                            +91 {cust.phone}
+                            {cust.displayPhone || `+91 ${cust.phone}`}
                           </div>
                         </div>
                       </div>
@@ -586,7 +623,34 @@ const Customers = () => {
 
                     {/* Action */}
                     <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenCustomer(cust, 'bag');
+                          }}
+                          title="View customer's saved Cart & Wishlist items"
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            background: 'rgba(139, 92, 246, 0.14)',
+                            border: '1px solid rgba(139, 92, 246, 0.35)',
+                            color: '#C4B5FD',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <ShoppingBag size={12} />
+                          <span>Cart ({cust.cartItemsCount || 0})</span>
+                          <span style={{ opacity: 0.55 }}>•</span>
+                          <Heart size={12} style={{ color: '#F472B6' }} />
+                          <span>({cust.wishlistItemsCount || 0})</span>
+                        </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -613,7 +677,7 @@ const Customers = () => {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleOpenCustomer(cust);
+                            handleOpenCustomer(cust, 'orders');
                           }}
                           style={{
                             padding: '6px 14px',
@@ -696,7 +760,7 @@ const Customers = () => {
                     {selectedCustomer.name}
                   </h2>
                   <div style={{ fontSize: '0.82rem', color: '#ACA6B8', marginTop: 2 }}>
-                    +91 {selectedCustomer.phone} {selectedCustomer.city ? `• ${selectedCustomer.city}` : ''}
+                    {selectedCustomer.displayPhone || `+91 ${selectedCustomer.phone}`} {selectedCustomer.city ? `• ${selectedCustomer.city}` : ''}
                   </div>
                 </div>
               </div>
@@ -722,7 +786,7 @@ const Customers = () => {
                   <Sparkles size={14} /> Send Offer
                 </button>
                 <a
-                  href={`https://wa.me/91${selectedCustomer.phone}`}
+                  href={`https://wa.me/${selectedCustomer.waDigits || `91${selectedCustomer.phone}`}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{
@@ -791,6 +855,67 @@ const Customers = () => {
               </div>
             </div>
 
+            {/* Drawer Section Switcher */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 8,
+                padding: 4,
+                borderRadius: 12,
+                background: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                marginBottom: 18,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setDrawerTab('orders')}
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  background: drawerTab === 'orders' ? 'linear-gradient(135deg, #EC168C, #8A2BE2)' : 'transparent',
+                  color: drawerTab === 'orders' ? '#FFFFFF' : '#ACA6B8',
+                }}
+              >
+                <ShoppingBag size={14} />
+                <span>Orders ({loadingOrders ? selectedCustomer.totalOrders : customerOrders.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab('bag')}
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  background: drawerTab === 'bag' ? 'linear-gradient(135deg, #EC168C, #8A2BE2)' : 'transparent',
+                  color: drawerTab === 'bag' ? '#FFFFFF' : '#ACA6B8',
+                }}
+              >
+                <Heart size={14} />
+                <span>
+                  Cart ({loadingBagWishlist ? (selectedCustomer.cartItemsCount || 0) : customerBag.reduce((s, i) => s + (i.quantity || 1), 0)}) &bull; Wishlist ({loadingBagWishlist ? (selectedCustomer.wishlistItemsCount || 0) : customerWishlist.length})
+                </span>
+              </button>
+            </div>
+
+            {drawerTab === 'orders' ? (
+              <>
             {/* Order History Timeline Heading */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
               <h3 style={{ fontSize: '0.94rem', fontWeight: 700, color: '#FAF9FC', margin: 0, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -956,6 +1081,184 @@ const Customers = () => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+              </>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+                {loadingBagWishlist ? (
+                  <div style={{ textAlign: 'center', padding: 36, color: '#ACA6B8' }}>
+                    <RefreshCw size={20} className="animate-spin" style={{ margin: '0 auto 8px', display: 'block' }} />
+                    Loading customer cart & wishlist...
+                  </div>
+                ) : (
+                  <>
+                    {/* Saved Cart Items Section */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <ShoppingBag size={16} style={{ color: '#C4B5FD' }} />
+                          <h3 style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FAF9FC', margin: 0, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                            Shopping Cart ({customerBag.length})
+                          </h3>
+                        </div>
+                        {customerBagTotal > 0 && (
+                          <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#10B981', fontFamily: 'Outfit, sans-serif' }}>
+                            Total: ₹{customerBagTotal.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+
+                      {customerBag.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: 24, color: '#ACA6B8', background: 'rgba(255, 255, 255, 0.02)', borderRadius: 12, border: '1px solid rgba(255, 255, 255, 0.06)', fontSize: '0.84rem' }}>
+                          No items currently in this customer&apos;s cart.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {customerBag.map((item, idx) => (
+                            <div
+                              key={item._id || `${item.productId}-${idx}`}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                                padding: '12px 14px',
+                                borderRadius: 12,
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                                {item.image ? (
+                                  <img
+                                    src={resolveMediaSrc(item.image)}
+                                    alt={item.name}
+                                    style={{ width: 46, height: 46, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.1)' }}
+                                  />
+                                ) : (
+                                  <div style={{ width: 46, height: 46, borderRadius: 8, background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                    <ShoppingBag size={18} style={{ color: '#ACA6B8' }} />
+                                  </div>
+                                )}
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#FAF9FC', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {item.name}
+                                  </div>
+                                  <div style={{ fontSize: '0.75rem', color: '#ACA6B8', marginTop: 2 }}>
+                                    {[
+                                      item.colorName ? `Color: ${item.colorName}` : null,
+                                      item.size ? `Size: ${item.size}` : null,
+                                      item.pieceCount ? `${item.pieceCount} pcs` : null,
+                                      `Qty: ${item.quantity}`,
+                                    ].filter(Boolean).join(' • ')}
+                                  </div>
+                                  {!item.inStock && (
+                                    <span style={{ display: 'inline-block', marginTop: 4, fontSize: '0.68rem', fontWeight: 700, color: '#EF4444', background: 'rgba(239,68,68,0.14)', padding: '1px 7px', borderRadius: 999 }}>
+                                      Out of Stock
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
+                                  ₹{Number(item.lineTotal || 0).toLocaleString('en-IN')}
+                                </div>
+                                {item.quantity > 1 && (
+                                  <div style={{ fontSize: '0.72rem', color: '#ACA6B8' }}>
+                                    ₹{Number(item.price || 0).toLocaleString('en-IN')} each
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Saved Wishlist Items Section */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Heart size={16} style={{ color: '#F472B6' }} />
+                          <h3 style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FAF9FC', margin: 0, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                            Wishlist ({customerWishlist.length})
+                          </h3>
+                        </div>
+                      </div>
+
+                      {customerWishlist.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: 24, color: '#ACA6B8', background: 'rgba(255, 255, 255, 0.02)', borderRadius: 12, border: '1px solid rgba(255, 255, 255, 0.06)', fontSize: '0.84rem' }}>
+                          No items currently saved in this customer&apos;s wishlist.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {customerWishlist.map((item) => (
+                            <div
+                              key={item.productId}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                                padding: '12px 14px',
+                                borderRadius: 12,
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                                {item.image ? (
+                                  <img
+                                    src={resolveMediaSrc(item.image)}
+                                    alt={item.name}
+                                    style={{ width: 46, height: 46, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.1)' }}
+                                  />
+                                ) : (
+                                  <div style={{ width: 46, height: 46, borderRadius: 8, background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                    <Heart size={18} style={{ color: '#F472B6' }} />
+                                  </div>
+                                )}
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#FAF9FC', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {item.name}
+                                  </div>
+                                  <div style={{ fontSize: '0.75rem', color: '#ACA6B8', marginTop: 2 }}>
+                                    {item.category || 'Jewellery'}
+                                  </div>
+                                  <span
+                                    style={{
+                                      display: 'inline-block',
+                                      marginTop: 4,
+                                      fontSize: '0.68rem',
+                                      fontWeight: 700,
+                                      color: item.inStock ? '#10B981' : '#EF4444',
+                                      background: item.inStock ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)',
+                                      padding: '1px 7px',
+                                      borderRadius: 999,
+                                    }}
+                                  >
+                                    {item.inStock ? 'In Stock' : 'Out of Stock'}
+                                  </span>
+                                </div>
+                              </div>
+                              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
+                                  ₹{Number(item.price || 0).toLocaleString('en-IN')}
+                                </div>
+                                {item.originalPrice && item.originalPrice > item.price && (
+                                  <div style={{ fontSize: '0.72rem', color: '#ACA6B8', textDecoration: 'line-through' }}>
+                                    ₹{Number(item.originalPrice).toLocaleString('en-IN')}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

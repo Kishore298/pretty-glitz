@@ -178,20 +178,7 @@ const normalizeCustomerMobile = (rawMobile, countryCode = '', countryName = '') 
   const noZeros = digitsOnly.replace(/^0+/, '');
   if (!noZeros) return '';
 
-  // 91 + optional 0 + 10-digit Indian mobile
-  if (noZeros.startsWith('91')) {
-    const after91 = noZeros.slice(2).replace(/^0+/, '');
-    if (/^[6-9]\d{9}$/.test(after91)) {
-      return after91;
-    }
-  }
-
-  // Plain 10-digit Indian mobile or with leading trunk zeros (e.g., 06374418536)
-  if (/^[6-9]\d{9}$/.test(noZeros)) {
-    return noZeros;
-  }
-
-  // If non-India country hint is provided (e.g., UAE 0501234567 or US 4155552671 without dial code)
+  // If non-India country hint is provided (e.g., UAE 0501234567, UK 07700900123, US 4155552671 without dial code)
   const hintCc = !isIndiaCountry(countryName) ? getCountryDialDigits(countryName) : '';
   if (hintCc) {
     if (digitsOnly.startsWith(hintCc)) {
@@ -205,6 +192,19 @@ const normalizeCustomerMobile = (rawMobile, countryCode = '', countryName = '') 
     if (noZeros.length >= 6 && /^[1-9]\d{6,14}$/.test(candidate)) {
       return `+${candidate}`;
     }
+  }
+
+  // 91 + optional 0 + 10-digit Indian mobile
+  if (noZeros.startsWith('91')) {
+    const after91 = noZeros.slice(2).replace(/^0+/, '');
+    if (/^[6-9]\d{9}$/.test(after91)) {
+      return after91;
+    }
+  }
+
+  // Plain 10-digit Indian mobile or with leading trunk zeros (e.g., 06374418536)
+  if (/^[6-9]\d{9}$/.test(noZeros)) {
+    return noZeros;
   }
 
   // Full international digits typed without "+" (e.g., 971501234567 or 14155552671)

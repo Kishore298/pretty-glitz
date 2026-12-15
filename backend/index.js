@@ -89,6 +89,7 @@ app.use('/api/wishlist',      require('./routes/wishlistRoutes'));
 app.use('/api/analytics',     require('./routes/analyticsRoutes'));
 app.use('/api/orders',        require('./routes/orderRoutes'));
 app.use('/api/payments',      require('./routes/paymentRoutes'));
+app.use('/api/shipping-config', require('./routes/shippingConfigRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/subscribers',   require('./routes/subscriberRoutes'));
 app.use('/api/campaigns',     require('./routes/campaignRoutes'));

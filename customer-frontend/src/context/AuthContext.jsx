@@ -47,10 +47,16 @@ export const AuthProvider = ({ children }) => {
   const sendOtp = useCallback(async (mobile, countryCode = '') => {
     try {
       const { data } = await api.post('/customer/auth/send-otp', { mobile, countryCode });
-      return { success: true, message: data.message, simulated: data.simulated };
+      return {
+        success: true,
+        message: data.message,
+        cooldownSeconds: data.cooldownSeconds || 30,
+        simulated: data.simulated,
+      };
     } catch (err) {
       const message = err.response?.data?.message || 'Failed to dispatch OTP. Please check your number.';
-      return { success: false, message };
+      const retryAfter = err.response?.data?.retryAfter || null;
+      return { success: false, message, retryAfter };
     }
   }, []);
 

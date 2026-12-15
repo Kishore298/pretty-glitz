@@ -40,7 +40,8 @@ const CountryPhoneField = ({
         c.name.toLowerCase().includes(q) ||
         c.iso.toLowerCase().includes(q) ||
         c.code.toLowerCase().includes(q) ||
-        c.code.slice(1).startsWith(qNoPlus)
+        c.code.slice(1).startsWith(qNoPlus) ||
+        (Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase().includes(q)))
     );
   }, [search]);
 

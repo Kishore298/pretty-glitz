@@ -468,12 +468,14 @@ const sendOrderConfirmation = async (order) => {
 /**
  * 3. Admin New Paid Order Template Alert (sent FROM Cloud API number TO Admin WhatsApp number)
  * Expected Meta Template (`WHATSAPP_ADMIN_ORDER_TEMPLATE_NAME`, e.g. `prettyglitz_admin_new_order`)
- * Body variables:
+ * Body variables (6 params matching approved Meta template):
  *   {{1}} Order ID (e.g. PG-2026-0012)
  *   {{2}} Customer Name
  *   {{3}} Customer Mobile (+91...)
- *   {{4}} Compact Total & Item Count (e.g. ₹1299 (2 items))
- * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
+ *   {{4}} Amount & Payment Status (e.g. ₹1299 (Paid Online))
+ *   {{5}} Ordered Items Summary
+ *   {{6}} Delivery Address
+ * Optional Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendAdminNewOrderAlert = async (order) => {
   const adminMobile = getAdminWhatsAppNumber();
@@ -487,45 +489,102 @@ const sendAdminNewOrderAlert = async (order) => {
   const totalQty = (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
   const customerName = order.customer?.name || 'Customer';
   const cleanCustMobile = formatDisplayPhone(order.customer?.mobile);
-  const shippingLabel = order.isInternationalShipping ? ' (Intl Shipping: WhatsApp)' : '';
-  const compactTotal = `₹${order.totalAmount} (${totalQty} ${totalQty === 1 ? 'item' : 'items'})${shippingLabel}`;
+  const shippingLabel = order.isInternationalShipping ? ' | Intl Shipping: WhatsApp' : '';
+  const paymentSummary = `₹${order.totalAmount} (${totalQty} ${totalQty === 1 ? 'item' : 'items'} • ${
+    order.paymentStatus === 'PAID' ? 'Paid Online' : order.paymentStatus || 'Paid'
+  }${shippingLabel})`;
+
+  const compactItems = (order.items || [])
+    .map((item) => {
+      const attrs = [
+        item.colorName,
+        item.size ? `Sz ${item.size}` : null,
+        item.pieceCount ? `${item.pieceCount}pcs` : null,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      return `${item.name}${attrs ? ` (${attrs})` : ''} × ${item.quantity || 1}`;
+    })
+    .join('; ')
+    .slice(0, 500);
+
+  const deliveryAddr = [
+    order.customer?.address,
+    order.customer?.city,
+    order.customer?.state,
+    order.customer?.country && !/india/i.test(order.customer.country) ? order.customer.country : null,
+    order.customer?.pincode,
+  ]
+    .filter(Boolean)
+    .join(', ')
+    .slice(0, 500);
+
   const lowerOrderId = String(order.orderId || '').toLowerCase();
 
   const adminTemplateName = (
     process.env.WHATSAPP_ADMIN_ORDER_TEMPLATE_NAME || 'prettyglitz_admin_new_order'
   ).trim();
-  const hasButton = process.env.WHATSAPP_ADMIN_ORDER_HAS_BUTTON !== 'false';
+  const hasButton = process.env.WHATSAPP_ADMIN_ORDER_HAS_BUTTON === 'true';
   const adminLang = (
     process.env.WHATSAPP_ADMIN_ORDER_TEMPLATE_LANGUAGE ||
     process.env.WHATSAPP_TEMPLATE_LANGUAGE ||
     'en_US'
   ).trim();
 
-  const template = adminTemplateName
-    ? buildTemplatePayload(
-        adminTemplateName,
-        [order.orderId, customerName, cleanCustMobile, compactTotal],
-        {
-          languageCode: adminLang,
-          ...(hasButton ? { urlButtonParam: lowerOrderId } : {}),
-        }
-      )
-    : null;
+  const buildAdminTemplate = (includeButton) =>
+    adminTemplateName
+      ? buildTemplatePayload(
+          adminTemplateName,
+          [
+            order.orderId,
+            customerName,
+            cleanCustMobile,
+            paymentSummary,
+            compactItems || 'Jewellery Order',
+            deliveryAddr || 'See Admin Panel',
+          ],
+          {
+            languageCode: adminLang,
+            ...(includeButton ? { urlButtonParam: lowerOrderId } : {}),
+          }
+        )
+      : null;
 
   const adminBase = (process.env.ADMIN_APP_URL || process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
   const fallbackText =
     `🛍️ *New Paid Order Received*\n\n` +
     `• *Order ID:* #${order.orderId}\n` +
     `• *Customer:* ${customerName} (${cleanCustMobile})\n` +
-    `• *Amount:* ${compactTotal}\n\n` +
+    `• *Amount:* ${paymentSummary}\n` +
+    `• *Items:* ${compactItems || 'Jewellery Order'}\n` +
+    `• *Address:* ${deliveryAddr || 'See Admin Panel'}\n\n` +
     `🔗 *View Details:* ${adminBase}/orders/${lowerOrderId}`;
 
-  return await dispatchWhatsApp({
-    to: adminMobile,
-    text: fallbackText,
-    template,
-    skipSupportNote: true,
-  });
+  try {
+    return await dispatchWhatsApp({
+      to: adminMobile,
+      text: fallbackText,
+      template: buildAdminTemplate(hasButton),
+      skipSupportNote: true,
+    });
+  } catch (err) {
+    // Safety fallback: if Meta template was approved with a static URL button (expects no button param),
+    // retry once without the dynamic URL button component so admin order alerts never silently drop.
+    const msg = String(err?.message || '').toLowerCase();
+    if (
+      hasButton &&
+      (err?.metaCode === 132000 || err?.metaCode === 132012) &&
+      (msg.includes('button') || msg.includes('url'))
+    ) {
+      return await dispatchWhatsApp({
+        to: adminMobile,
+        text: fallbackText,
+        template: buildAdminTemplate(false),
+        skipSupportNote: true,
+      });
+    }
+    throw err;
+  }
 };
 
 /**

@@ -76,9 +76,10 @@ const Login = () => {
       const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
         setStep('otp');
-        setCooldown(30);
+        setCooldown(res.cooldownSeconds || 30);
         setSuccessMsg(res.message || '6-digit verification OTP sent to your WhatsApp!');
       } else {
+        if (res.retryAfter) setCooldown(res.retryAfter);
         setError(res.message || 'Failed to send OTP. Please try again.');
       }
     } catch {
@@ -153,9 +154,10 @@ const Login = () => {
     try {
       const res = await sendOtp(mobile, cleanCc);
       if (res.success) {
-        setCooldown(30);
+        setCooldown(res.cooldownSeconds || 30);
         setSuccessMsg('A new 6-digit OTP has been sent to your WhatsApp number.');
       } else {
+        if (res.retryAfter) setCooldown(res.retryAfter);
         setError(res.message || 'Could not resend OTP.');
       }
     } catch {

@@ -680,6 +680,8 @@ function _mapServerItems(serverItems) {
         pieceCount:     item.pieceCount,
         quantity:       item.quantity,
         price:          livePricing.price || item.price,
+        packagingType:  item.product?.packagingType || '',
+        packagingQuantity: item.product?.packagingQuantity || 1,
       };
     });
 }

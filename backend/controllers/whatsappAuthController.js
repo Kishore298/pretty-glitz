@@ -39,15 +39,15 @@ const sendOtp = async (req, res) => {
       return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number with country code.' });
     }
 
-    // 1. Enforce 60-second cooldown rate limiting
+    // 1. Enforce 30-second cooldown rate limiting
     const recentToken = await OtpToken.findOne({
       identifier: cleanMobile,
-      createdAt: { $gt: new Date(Date.now() - 60 * 1000) },
+      createdAt: { $gt: new Date(Date.now() - 30 * 1000) },
     }).sort({ createdAt: -1 });
 
     if (recentToken) {
       const waitSeconds = Math.ceil(
-        (recentToken.createdAt.getTime() + 60 * 1000 - Date.now()) / 1000
+        (recentToken.createdAt.getTime() + 30 * 1000 - Date.now()) / 1000
       );
       return res.status(429).json({
         message: `Please wait ${waitSeconds}s before requesting another code.`,
@@ -87,7 +87,7 @@ const sendOtp = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'OTP sent successfully to your WhatsApp number.',
-      cooldownSeconds: 60,
+      cooldownSeconds: 30,
       simulated: sendResult.simulated || false,
     });
   } catch (err) {

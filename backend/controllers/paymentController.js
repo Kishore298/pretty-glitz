@@ -3,9 +3,14 @@ const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const PaymentTransaction = require('../models/PaymentTransaction');
 const Order = require('../models/Order');
+const Product = require('../models/Product');
 const razorpayService = require('../services/razorpayService');
 const { resolveAuthoritativeCart, finalizePaidOrder } = require('../services/orderFulfillmentService');
-const { lookupPincodeAndShipping } = require('../services/shippingService');
+const {
+  getShippingConfig,
+  calculateCartShippingUnits,
+  lookupPincodeAndShipping,
+} = require('../services/shippingService');
 const { isIndiaCountry, normalizeCustomerMobile, toE164Plus } = require('../utils/phoneHelper');
 
 const extractUserId = (req) => {
@@ -42,10 +47,14 @@ const getPaymentConfig = (req, res) => {
 /**
  * GET /api/payments/shipping-rate/:pincode
  * Validates 6-digit Indian PIN code via India Post API and returns state & shipping fee.
+ * Accepts optional ?units=<number> query param; defaults to 1.
  */
 const getShippingRate = async (req, res) => {
   try {
-    const info = await lookupPincodeAndShipping(req.params.pincode);
+    const units = req.query.units !== undefined ? Number(req.query.units) : 1;
+    const info = await lookupPincodeAndShipping(req.params.pincode, {
+      shippingUnits: Number.isFinite(units) ? units : 1,
+    });
     if (!info.valid) {
       return res.status(400).json({ valid: false, message: info.message });
     }
@@ -53,6 +62,74 @@ const getShippingRate = async (req, res) => {
   } catch (err) {
     console.error('[Payment] getShippingRate error:', err.message);
     return res.status(500).json({ valid: false, message: 'Unable to verify PIN code right now.' });
+  }
+};
+
+/**
+ * POST /api/payments/shipping-quote
+ * Authoritative PIN + Cart Item Unit shipping quote using live Product packaging and ShippingConfig.
+ */
+const getShippingQuote = async (req, res) => {
+  try {
+    const { pincode, items = [] } = req.body || {};
+    const config = await getShippingConfig();
+
+    const validIds = [
+      ...new Set(
+        (Array.isArray(items) ? items : [])
+          .map((it) => it?.productId || it?.product?._id || it?.product)
+          .filter((id) => id && mongoose.Types.ObjectId.isValid(id))
+          .map((id) => String(id))
+      ),
+    ];
+
+    const prodDocs =
+      validIds.length > 0
+        ? await Product.find({ _id: { $in: validIds } })
+            .select('name category packagingType packagingQuantity')
+            .lean()
+        : [];
+    const prodMap = new Map(prodDocs.map((p) => [String(p._id), p]));
+
+    const unitInputs = (Array.isArray(items) ? items : []).map((it) => {
+      const pid = String(it?.productId || it?.product?._id || it?.product || '');
+      const prodDoc = prodMap.get(pid);
+      return {
+        product: prodDoc || null,
+        name: prodDoc?.name || it?.name || 'Item',
+        category: prodDoc?.category || '',
+        packagingType: prodDoc?.packagingType ?? it?.packagingType ?? '',
+        packagingQuantity: prodDoc?.packagingQuantity ?? it?.packagingQuantity ?? 1,
+        pieceCount: it?.pieceCount || null,
+        quantity: it?.quantity || 1,
+      };
+    });
+
+    const unitSummary = calculateCartShippingUnits(unitInputs, config);
+    const info = await lookupPincodeAndShipping(pincode, {
+      shippingUnits: unitSummary.totalUnits,
+      config,
+    });
+
+    if (!info.valid) {
+      return res.status(400).json({
+        valid: false,
+        message: info.message,
+        shippingUnits: unitSummary.totalUnits,
+        bulkThreshold: unitSummary.bulkThreshold,
+      });
+    }
+
+    return res.status(200).json({
+      ...info,
+      shippingUnits: unitSummary.totalUnits,
+      bulkThreshold: unitSummary.bulkThreshold,
+      bulkTierEnabled: unitSummary.bulkTierEnabled,
+      unitBreakdown: unitSummary.breakdown,
+    });
+  } catch (err) {
+    console.error('[Payment] getShippingQuote error:', err.message);
+    return res.status(500).json({ valid: false, message: 'Unable to calculate shipping rate right now.' });
   }
 };
 
@@ -82,13 +159,24 @@ const createPaymentOrder = async (req, res) => {
       return res.status(400).json({ message: 'Please enter a valid contact mobile number (include country code for international).' });
     }
 
+    const shippingConfig = await getShippingConfig();
+
+    // First validate cart & compute authoritative item prices and effective shipping item units from DB
+    const authoritativeCart = await resolveAuthoritativeCart(items, {
+      shippingRupees: 0,
+      shippingConfig,
+    });
+
     let shippingInfo = null;
     if (isIndia) {
       if (!customer.pincode || !/^\d{6}$/.test(String(customer.pincode).trim())) {
         return res.status(400).json({ message: 'Please enter a valid 6-digit pincode.' });
       }
 
-      shippingInfo = await lookupPincodeAndShipping(customer.pincode);
+      shippingInfo = await lookupPincodeAndShipping(customer.pincode, {
+        shippingUnits: authoritativeCart.shippingUnits,
+        config: shippingConfig,
+      });
       if (!shippingInfo.valid) {
         return res.status(400).json({ message: shippingInfo.message || 'Please enter a valid serviceable 6-digit PIN code.' });
       }
@@ -133,10 +221,14 @@ const createPaymentOrder = async (req, res) => {
       }
     }
 
-    // Authoritative server-side stock, price & pincode shipping calculation
-    const authoritative = await resolveAuthoritativeCart(items, {
-      shippingRupees: shippingInfo.shippingCharge,
-    });
+    const finalShippingRupees = Math.max(0, Number(shippingInfo.shippingCharge) || 0);
+    const totalAmountRupees = authoritativeCart.subtotalRupees + finalShippingRupees;
+    const authoritative = {
+      ...authoritativeCart,
+      shippingRupees: finalShippingRupees,
+      totalAmountRupees,
+      amountPaise: Math.round(totalAmountRupees * 100),
+    };
     const receiptId = `rcpt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 
     const customerSnapshot = {
@@ -520,6 +612,7 @@ const handleRazorpayWebhook = async (req, res) => {
 module.exports = {
   getPaymentConfig,
   getShippingRate,
+  getShippingQuote,
   createPaymentOrder,
   verifyPaymentAndCreateOrder,
   markPaymentFailed,

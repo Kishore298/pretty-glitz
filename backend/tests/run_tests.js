@@ -6,6 +6,11 @@ const path = require('path');
 const sharp = require('sharp');
 
 const {
+  otpSendPhoneLimiter,
+  otpVerifyPhoneLimiter,
+} = require('../middleware/securityMiddleware');
+
+const {
   isValidImageBuffer,
   sanitizeBaseName,
   processImageBufferToMediaDir,
@@ -17,6 +22,8 @@ const {
 } = require('../scripts/migrate-cloudinary-to-local');
 
 const {
+  computeItemShippingUnits,
+  calculateCartShippingUnits,
   calculateShippingForState,
   lookupPincodeAndShipping,
 } = require('../services/shippingService');
@@ -249,7 +256,88 @@ const runTests = async () => {
   assert.strictEqual(formatDisplayPhone('+14155552671'), '+14155552671');
   assert.strictEqual(formatDisplayPhone('9876543210'), '+91 98765 43210');
 
-  console.log('All backend tests (media storage, migration, pincode shipping, DB TTL schemas, category helpers, and international phone/country helpers) passed!');
+  // 9. Bulk (> 20 items) shipping tier & packaging unit conversion tests
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Dozen', packagingQuantity: 1, quantity: 1 }).lineUnits, 1);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Dozen', packagingQuantity: 2, quantity: 1 }).lineUnits, 2);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Dozen', packagingQuantity: 5, quantity: 4 }).lineUnits, 20);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Pieces', packagingQuantity: 32, quantity: 1 }).lineUnits, 3);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Pieces', packagingQuantity: 24, quantity: 1 }).lineUnits, 2);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Pieces', packagingQuantity: 1, quantity: 1 }).lineUnits, 1);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Set', packagingQuantity: 1, quantity: 2 }).lineUnits, 2);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: 'Set', packagingQuantity: 2, quantity: 3 }).lineUnits, 6);
+  assert.strictEqual(computeItemShippingUnits({ packagingType: '', packagingQuantity: 1, quantity: 1 }).lineUnits, 1);
+
+  const exact20 = calculateCartShippingUnits([
+    { packagingType: 'Dozen', packagingQuantity: 5, quantity: 4 }, // 20 units
+  ]);
+  assert.strictEqual(exact20.totalUnits, 20);
+  assert.strictEqual(exact20.isBulkTier, false);
+
+  const over20Mixed = calculateCartShippingUnits([
+    { packagingType: 'Dozen', packagingQuantity: 5, quantity: 3 }, // 15 units
+    { packagingType: 'Pieces', packagingQuantity: 32, quantity: 2 }, // 3 * 2 = 6 units
+  ]);
+  assert.strictEqual(over20Mixed.totalUnits, 21);
+  assert.strictEqual(over20Mixed.isBulkTier, true);
+
+  // Verify Bulk (> 20) rates per state
+  assert.strictEqual(calculateShippingForState('Tamil Nadu', 21).shippingCharge, 120);
+  assert.strictEqual(calculateShippingForState('Puducherry', 21).shippingCharge, 120);
+  assert.strictEqual(calculateShippingForState('Kerala', 21).shippingCharge, 240);
+  assert.strictEqual(calculateShippingForState('Andhra Pradesh', 21).shippingCharge, 240);
+  assert.strictEqual(calculateShippingForState('Karnataka', 21).shippingCharge, 240);
+  assert.strictEqual(calculateShippingForState('Telangana', 21).shippingCharge, 240);
+  assert.strictEqual(calculateShippingForState('Delhi', 21).shippingCharge, 340);
+  assert.strictEqual(calculateShippingForState('Maharashtra', 21).shippingCharge, 340);
+
+  // Verify pincode lookup does NOT serve stale standard rate after caching postal meta
+  const tnBulk = await lookupPincodeAndShipping('600001', { shippingUnits: 21 });
+  assert.strictEqual(tnBulk.valid, true);
+  assert.strictEqual(tnBulk.shippingCharge, 120);
+  assert.strictEqual(tnBulk.isBulkTier, true);
+
+  // Verify deleted / other categories (Artificial Flowers, Kids Collections, Gift Boxes) use same calculation
+  assert.strictEqual(
+    computeItemShippingUnits({ category: 'Artificial Flowers', packagingType: 'Pieces', packagingQuantity: 1, quantity: 3 }).lineUnits,
+    3
+  );
+  assert.strictEqual(
+    computeItemShippingUnits({ category: 'Kids Collections', packagingType: 'Set', packagingQuantity: 2, quantity: 4 }).lineUnits,
+    8
+  );
+  assert.strictEqual(
+    computeItemShippingUnits({ category: 'Artificial Flowers', packagingType: 'Pieces', packagingQuantity: 32, quantity: 1 }).lineUnits,
+    3
+  );
+
+  // Verify non-India country phone hint takes priority over 10-digit Indian assumption (UK / Indonesia)
+  assert.strictEqual(normalizeCustomerMobile('07700900123', '', 'United Kingdom'), '+447700900123');
+  assert.strictEqual(normalizeCustomerMobile('08123456789', '', 'Indonesia'), '+628123456789');
+  assert.strictEqual(normalizeCustomerMobile('06374418536', '', 'India'), '6374418536');
+
+  // 10. Per-phone OTP sliding rate limiter (max 5 sends per 15 min)
+  const testPhoneReq = { body: { mobile: '+91 9876543210' } };
+  let blockedStatus = null;
+  let blockedBody = null;
+  const mockNextRes = () => ({
+    headers: {},
+    set(k, v) { this.headers[k] = v; },
+    status(c) { blockedStatus = c; return this; },
+    json(b) { blockedBody = b; return this; },
+  });
+  for (let i = 0; i < 5; i += 1) {
+    let calledNext = false;
+    otpSendPhoneLimiter(testPhoneReq, mockNextRes(), () => { calledNext = true; });
+    assert.strictEqual(calledNext, true, `Expected send #${i + 1} to pass`);
+  }
+  let blockedNext = false;
+  otpSendPhoneLimiter({ body: { mobile: '09876543210' } }, mockNextRes(), () => { blockedNext = true; });
+  assert.strictEqual(blockedNext, false);
+  assert.strictEqual(blockedStatus, 429);
+  assert.ok(blockedBody?.retryAfter > 0);
+  assert.strictEqual(typeof otpVerifyPhoneLimiter, 'function');
+
+  console.log('All backend tests (media storage, migration, pincode & bulk shipping, DB TTL schemas, category helpers, and international phone/country helpers) passed!');
 };
 
 runTests().catch((err) => {

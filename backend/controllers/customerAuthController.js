@@ -43,16 +43,19 @@ const sendOtp = async (req, res) => {
       return res.status(400).json({ message: 'Please enter a valid WhatsApp mobile number with country code.' });
     }
 
-    // Cooldown rate limit (30 seconds)
+    // Cooldown rate limit (30 seconds resend interval)
+    const OTP_COOLDOWN_MS = 30 * 1000;
     const recentToken = await OtpToken.findOne({
       identifier: cleanMobile,
-      createdAt: { $gt: new Date(Date.now() - 30 * 1000) },
+      createdAt: { $gt: new Date(Date.now() - OTP_COOLDOWN_MS) },
     }).sort({ createdAt: -1 });
 
     if (recentToken) {
-      const waitSeconds = Math.ceil(
-        (recentToken.createdAt.getTime() + 30 * 1000 - Date.now()) / 1000
+      const waitSeconds = Math.max(
+        1,
+        Math.ceil((recentToken.createdAt.getTime() + OTP_COOLDOWN_MS - Date.now()) / 1000)
       );
+      res.set('Retry-After', String(waitSeconds));
       return res.status(429).json({
         message: `Please wait ${waitSeconds}s before requesting a new code.`,
         retryAfter: waitSeconds,
@@ -139,6 +142,8 @@ const verifyOtp = async (req, res) => {
 
     if (activeToken) {
       if (activeToken.attempts >= 5) {
+        activeToken.isVerified = true;
+        await activeToken.save();
         return res.status(429).json({ message: 'Too many incorrect attempts. Please request a new OTP.' });
       }
       const isMatch = await bcrypt.compare(cleanOtp, activeToken.hashedOtp);
@@ -148,6 +153,9 @@ const verifyOtp = async (req, res) => {
         await activeToken.save();
       } else {
         activeToken.attempts += 1;
+        if (activeToken.attempts >= 5) {
+          activeToken.isVerified = true;
+        }
         await activeToken.save();
       }
     }

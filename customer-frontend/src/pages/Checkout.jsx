@@ -164,6 +164,9 @@ const Checkout = () => {
     state: '',
     district: '',
     zoneLabel: '',
+    isBulkTier: false,
+    shippingUnits: 0,
+    bulkThreshold: 20,
     error: '',
   });
   const pincodeSeqRef = useRef(0);
@@ -184,7 +187,15 @@ const Checkout = () => {
   const effectiveShipping = !isInternationalOrder && shippingInfo.valid ? shippingInfo.charge : 0;
   const totalPayableAmount = subtotalAmount + effectiveShipping;
 
-  // Lookup India Post PIN code rate automatically for India; bypass for international destinations
+  const cartShippingSignature = React.useMemo(
+    () =>
+      validCartItems
+        .map((i) => `${i.product?._id || i.product}:${i.quantity || 1}:${i.pieceCount || ''}`)
+        .join('|'),
+    [validCartItems]
+  );
+
+  // Lookup India Post PIN code & cart item-unit shipping rate automatically for India; bypass for international destinations
   useEffect(() => {
     if (isInternationalOrder) {
       pincodeSeqRef.current += 1;
@@ -195,6 +206,9 @@ const Checkout = () => {
         state: '',
         district: '',
         zoneLabel: 'International (Calculated on WhatsApp)',
+        isBulkTier: false,
+        shippingUnits: 0,
+        bulkThreshold: 20,
         error: '',
       });
       return undefined;
@@ -210,6 +224,9 @@ const Checkout = () => {
         state: '',
         district: '',
         zoneLabel: '',
+        isBulkTier: false,
+        shippingUnits: 0,
+        bulkThreshold: 20,
         error: '',
       });
       return;
@@ -220,7 +237,15 @@ const Checkout = () => {
 
     const timer = setTimeout(async () => {
       try {
-        const { data } = await api.get(`/payments/shipping-rate/${cleanPin}`);
+        const quoteItems = validCartItems.map((i) => ({
+          productId: i.product?._id || i.product,
+          quantity: i.quantity || 1,
+          pieceCount: i.pieceCount || null,
+        }));
+        const { data } = await api.post('/payments/shipping-quote', {
+          pincode: cleanPin,
+          items: quoteItems,
+        });
         if (pincodeSeqRef.current !== seq) return;
         if (data?.valid) {
           setShippingInfo({
@@ -230,6 +255,9 @@ const Checkout = () => {
             state: data.state || '',
             district: data.district || data.city || '',
             zoneLabel: data.zoneLabel || '',
+            isBulkTier: Boolean(data.isBulkTier),
+            shippingUnits: Number(data.shippingUnits) || 0,
+            bulkThreshold: Number(data.bulkThreshold ?? 20),
             error: '',
           });
           setFormData((prev) => ({
@@ -245,6 +273,9 @@ const Checkout = () => {
             state: '',
             district: '',
             zoneLabel: '',
+            isBulkTier: false,
+            shippingUnits: 0,
+            bulkThreshold: 20,
             error: data?.message || 'Invalid PIN code',
           });
         }
@@ -257,13 +288,17 @@ const Checkout = () => {
           state: '',
           district: '',
           zoneLabel: '',
+          isBulkTier: false,
+          shippingUnits: 0,
+          bulkThreshold: 20,
           error: err.response?.data?.message || 'Unable to verify this PIN code. Please check and try again.',
         });
       }
     }, 220);
 
     return () => clearTimeout(timer);
-  }, [formData.pincode, isInternationalOrder]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.pincode, isInternationalOrder, cartShippingSignature]);
 
   const completePaidOrderUI = useCallback(
     ({ orderId, paymentId, amountPaid }) => {

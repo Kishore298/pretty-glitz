@@ -21,6 +21,7 @@ const Customers = lazy(() => import('./pages/Customers'));
 const TrafficAnalytics = lazy(() => import('./pages/TrafficAnalytics'));
 const PushNotifications = lazy(() => import('./pages/PushNotifications'));
 const Campaigns = lazy(() => import('./pages/Campaigns'));
+const ShippingSettings = lazy(() => import('./pages/ShippingSettings'));
 
 const AdminLoadingSplash = () => (
   <div
@@ -167,6 +168,7 @@ function App() {
               <Route path="/push-notifications" element={<ProtectedRoute><PushNotifications /></ProtectedRoute>} />
               <Route path="/campaigns" element={<ProtectedRoute><Campaigns /></ProtectedRoute>} />
               <Route path="/testimonials" element={<ProtectedRoute><Testimonials /></ProtectedRoute>} />
+              <Route path="/shipping-settings" element={<ProtectedRoute><ShippingSettings /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </Suspense>

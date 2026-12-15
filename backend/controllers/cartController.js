@@ -81,7 +81,7 @@ const isSizeAvailable = (s) =>
   Boolean(s) && s.inStock !== false && (typeof s.stockCount !== 'number' || s.stockCount > 0);
 
 const POPULATE_PRODUCT_FIELDS =
-  'name price originalPrice images inStock inStockCount category subcategoryId pieceCounts sizes isActive colorVariants';
+  'name price originalPrice images inStock inStockCount category subcategoryId packagingType packagingQuantity pieceCounts sizes isActive colorVariants';
 
 const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVariantId = null, size = null, colorName = null) => {
   if (!product || product.isActive === false || product.inStock === false) {

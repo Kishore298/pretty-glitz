@@ -22,7 +22,8 @@ const CountrySelectField = ({
     return COUNTRY_DIAL_CODES.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
-        c.iso.toLowerCase().includes(q)
+        c.iso.toLowerCase().includes(q) ||
+        (Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase().includes(q)))
     );
   }, [search]);
 
@@ -58,10 +59,14 @@ const CountrySelectField = ({
     setSearch('');
   };
 
-  const matchedItem = useMemo(
-    () => COUNTRY_DIAL_CODES.find((c) => c.name.toLowerCase() === String(value || '').trim().toLowerCase()),
-    [value]
-  );
+  const matchedItem = useMemo(() => {
+    const norm = String(value || '').trim().toLowerCase();
+    return COUNTRY_DIAL_CODES.find(
+      (c) =>
+        c.name.toLowerCase() === norm ||
+        (Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase() === norm))
+    );
+  }, [value]);
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
@@ -169,7 +174,10 @@ const CountrySelectField = ({
             >
               {filteredCountries.length > 0 ? (
                 filteredCountries.map((c) => {
-                  const isSelected = String(value || '').trim().toLowerCase() === c.name.toLowerCase();
+                  const normVal = String(value || '').trim().toLowerCase();
+                  const isSelected =
+                    normVal === c.name.toLowerCase() ||
+                    (Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase() === normVal));
                   return (
                     <button
                       key={`${c.iso}-${c.name}`}
@@ -223,25 +231,6 @@ const CountrySelectField = ({
                     </button>
                   );
                 })
-              ) : search.trim() ? (
-                <button
-                  type="button"
-                  onClick={() => handleSelect(search.trim())}
-                  style={{
-                    width: '100%',
-                    padding: '9px 10px',
-                    borderRadius: 8,
-                    border: 'none',
-                    background: isDark ? 'rgba(196, 56, 108, 0.14)' : 'rgba(196, 56, 108, 0.08)',
-                    color: 'var(--accent)',
-                    fontSize: '0.84rem',
-                    fontWeight: 600,
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Use &ldquo;{search.trim()}&rdquo;
-                </button>
               ) : (
                 <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   No matching country found.
