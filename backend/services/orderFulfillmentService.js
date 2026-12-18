@@ -170,6 +170,9 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0, shi
       stockBucketKey = `${productId}::NOSIZE_COLOR::${matchedSize.size}`;
       stockLimit = typeof matchedSize.stockCount === 'number' ? matchedSize.stockCount : null;
       stockLabel = `"${prodDoc.name}" (Size ${matchedSize.size})`;
+      if (typeof matchedSize.price === 'number' && matchedSize.price > 0) {
+        authoritativePrice = matchedSize.price;
+      }
     }
 
     const totalBucketQty = (variantBucketTotals.get(stockBucketKey) || 0) + quantity;

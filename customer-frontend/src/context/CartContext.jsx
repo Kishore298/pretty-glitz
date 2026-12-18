@@ -536,7 +536,7 @@ export const CartProvider = ({ children }) => {
 
             const priceChanged =
               Number(localItem.price) !== Number(nextPrice) ||
-              (localItem.product && hasServerPrice && Number(localItem.product.price) !== Number(nextPrice) && localItem.pieceCount == null);
+              (localItem.product && hasServerPrice && Number(localItem.product.price) !== Number(nextPrice) && localItem.pieceCount == null && !localItem.size);
 
             if (updatedQty === localItem.quantity && !statusChanged && !priceChanged) {
               return localItem;
@@ -546,8 +546,21 @@ export const CartProvider = ({ children }) => {
             const updatedProduct = localItem.product && typeof localItem.product === 'object'
               ? {
                   ...localItem.product,
-                  ...(hasServerPrice && localItem.pieceCount == null ? { price: nextPrice } : {}),
-                  ...(nextOrigPrice !== undefined ? { originalPrice: nextOrigPrice } : {}),
+                  ...(hasServerPrice && localItem.pieceCount == null && !localItem.size ? { price: nextPrice } : {}),
+                  ...(nextOrigPrice !== undefined && !localItem.size ? { originalPrice: nextOrigPrice } : {}),
+                  ...(hasServerPrice && localItem.size && Array.isArray(localItem.product.sizes) && localItem.product.sizes.length > 0
+                    ? {
+                        sizes: localItem.product.sizes.map((s) =>
+                          s.size === localItem.size || (localItem.sizeVariantId && s._id?.toString() === localItem.sizeVariantId.toString())
+                            ? {
+                                ...s,
+                                price: nextPrice,
+                                ...(nextOrigPrice !== undefined ? { originalPrice: nextOrigPrice } : {}),
+                              }
+                            : s
+                        ),
+                      }
+                    : {}),
                 }
               : localItem.product;
 
@@ -646,6 +659,17 @@ export function resolveCartItemPricing(product, item = {}) {
           originalPrice: sVar.originalPrice != null ? Number(sVar.originalPrice) : Number(product.originalPrice || 0),
         };
       }
+    }
+  }
+  if (Array.isArray(product.sizes) && product.sizes.length > 0 && (item?.sizeVariantId || item?.size)) {
+    const sVar =
+      (item?.sizeVariantId && product.sizes.find((s) => s._id?.toString() === item.sizeVariantId?.toString())) ||
+      (item?.size && product.sizes.find((s) => s.size === item.size));
+    if (sVar && typeof sVar.price === 'number' && sVar.price > 0) {
+      return {
+        price: Number(sVar.price),
+        originalPrice: sVar.originalPrice != null ? Number(sVar.originalPrice) : Number(product.originalPrice || 0),
+      };
     }
   }
   return {

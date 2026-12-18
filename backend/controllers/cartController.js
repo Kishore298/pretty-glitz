@@ -61,6 +61,19 @@ const resolveItemPricing = (
     }
   }
 
+  if (Array.isArray(product.sizes) && product.sizes.length > 0 && (sizeVariantId || size)) {
+    const sVar = (sizeVariantId && (
+      (product.sizes.id && product.sizes.id(sizeVariantId)) ||
+      product.sizes.find((s) => s._id?.toString() === sizeVariantId.toString())
+    )) || (size && product.sizes.find((s) => s.size === size));
+    if (sVar && typeof sVar.price === 'number' && sVar.price > 0) {
+      return {
+        price: Number(sVar.price),
+        originalPrice: sVar.originalPrice != null ? Number(sVar.originalPrice) : Number(product.originalPrice || 0),
+      };
+    }
+  }
+
   return {
     price: Number(product.price || 0),
     originalPrice: Number(product.originalPrice || 0),
@@ -207,7 +220,7 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
         colorName: null,
         sizeVariantId: matchedSize._id || null,
         size: matchedSize.size,
-        price: resolvePrice(product),
+        price: resolvePrice(product, null, { sizeVariantId: matchedSize._id || null, size: matchedSize.size }),
       };
     }
     const firstAvailableSize = product.sizes.find(isSizeAvailable);
@@ -222,7 +235,7 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
       colorName: null,
       sizeVariantId: firstAvailableSize._id || null,
       size: firstAvailableSize.size,
-      price: resolvePrice(product),
+      price: resolvePrice(product, null, { sizeVariantId: firstAvailableSize._id || null, size: firstAvailableSize.size }),
     };
   }
 

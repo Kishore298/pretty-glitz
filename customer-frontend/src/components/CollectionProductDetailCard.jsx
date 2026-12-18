@@ -59,22 +59,28 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   const flowerSubName = (product?.subcategoryId?.name || product?.subcategory || '').trim();
   const isFlowerNoSizeSubcategory = isArtificialFlowers && /^(center\s*clips?|jada\s*billa|kemp)$/i.test(flowerSubName);
 
-  // Available Sizes for currently selected variant - or aggregated by default across in-stock variants
+  // Available in-stock sizes for currently selected variant - or aggregated across in-stock variants
   const activeSizes = useMemo(() => {
     if (isFlowerNoSizeSubcategory) return [];
     if (selectedColor && !isColorCompletelyOutOfStock(selectedColor) && selectedColor.sizes?.length > 0) {
-      return sortSizesAscending(selectedColor.sizes);
+      return sortSizesAscending(selectedColor.sizes.filter(isSizeRowAvailable));
     }
-    // If no color selected yet, aggregate all available unique sizes across in-stock colorVariants
+    // If no color selected yet, aggregate all available in-stock sizes across in-stock colorVariants
     if (availableColorVariants.length > 0) {
       const sizeMap = new Map();
       availableColorVariants.forEach((cv) => {
         if (Array.isArray(cv.sizes)) {
           cv.sizes.forEach((s) => {
-            if (!sizeMap.has(s.size)) {
-              sizeMap.set(s.size, s);
-            } else if (s.inStock && !sizeMap.get(s.size)?.inStock) {
-              sizeMap.set(s.size, s);
+            if (!s?.size || !isSizeRowAvailable(s)) return;
+            const prev = sizeMap.get(s.size);
+            if (!prev) {
+              sizeMap.set(s.size, {
+                ...s,
+                inStock: true,
+                stockCount: typeof s.stockCount === 'number' ? s.stockCount : 1,
+              });
+            } else if (typeof prev.stockCount === 'number' && typeof s.stockCount === 'number') {
+              sizeMap.set(s.size, { ...prev, stockCount: prev.stockCount + s.stockCount });
             }
           });
         }
@@ -83,7 +89,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
         return sortSizesAscending(Array.from(sizeMap.values()));
       }
     }
-    return sortSizesAscending(product.sizes || []);
+    return sortSizesAscending((product.sizes || []).filter(isSizeRowAvailable));
   }, [isFlowerNoSizeSubcategory, selectedColor, availableColorVariants, product.sizes]);
 
   // Keep size initially unselected per user instruction
@@ -139,9 +145,35 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
 
   const hasMultipleImages = images.length > 1;
 
-  // Resolved dynamic price based on piece count selection
-  const resolvedPrice = selectedPieceCount ? selectedPieceCount.price : product.price;
-  const resolvedOriginalPrice = selectedPieceCount ? selectedPieceCount.originalPrice : product.originalPrice;
+  const selectedSizeObj = selectedSize && Array.isArray(activeSizes)
+    ? activeSizes.find((s) => s.size === selectedSize)
+    : null;
+
+  const sizePriceRange = useMemo(() => {
+    const priced = (activeSizes || []).filter((s) => typeof s.price === 'number' && s.price > 0);
+    if (priced.length === 0) return null;
+    const availPriced = priced.filter(isSizeRowAvailable);
+    const pool = availPriced.length > 0 ? availPriced : priced;
+    const min = Math.min(...pool.map((s) => s.price));
+    const max = Math.max(...pool.map((s) => s.price));
+    return { min, max };
+  }, [activeSizes]);
+
+  // Resolved dynamic price based on selected size or piece count selection
+  const hasSelectedSizePrice = Boolean(selectedSizeObj && typeof selectedSizeObj.price === 'number' && selectedSizeObj.price > 0);
+  const resolvedPrice = selectedPieceCount
+    ? selectedPieceCount.price
+    : hasSelectedSizePrice
+      ? selectedSizeObj.price
+      : (sizePriceRange ? sizePriceRange.min : product.price);
+  const resolvedOriginalPrice = selectedPieceCount
+    ? selectedPieceCount.originalPrice
+    : hasSelectedSizePrice
+      ? (typeof selectedSizeObj.originalPrice === 'number' && selectedSizeObj.originalPrice > selectedSizeObj.price
+        ? selectedSizeObj.originalPrice
+        : null)
+      : (sizePriceRange && sizePriceRange.min !== sizePriceRange.max ? null : product.originalPrice);
+  const showSizePriceRange = Boolean(!selectedSizeObj && sizePriceRange && sizePriceRange.min !== sizePriceRange.max);
 
   // Strict Cart Variant Matching: Stepper and "View Cart" only display when the exact variant matches
   const hasColors = availableColorVariants.length > 0;
@@ -490,9 +522,9 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
             {/* Dynamic Price Display */}
             <div className="product-detail-price-row">
               <span className="product-detail-price">
-                ₹{resolvedPrice}
+                {showSizePriceRange ? `₹${sizePriceRange.min} – ₹${sizePriceRange.max}` : `₹${resolvedPrice}`}
               </span>
-              {resolvedOriginalPrice && (
+              {resolvedOriginalPrice && resolvedOriginalPrice > resolvedPrice && (
                 <span className="product-detail-original-price">
                   ₹{resolvedOriginalPrice}
                 </span>
@@ -519,8 +551,8 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
               )}
             </div>
 
-            {/* Bangle Size Selector with Live Stock Availability (Positioned directly below price) */}
-            {activeSizes?.length > 0 && (!hasColors || selectedColor) && (
+            {/* Bangle / Flower Size Selector with Live Stock Availability (Visible by default) */}
+            {activeSizes?.length > 0 && (
               <div className="product-detail-section product-size-section">
                 <div
                   style={{
@@ -567,44 +599,50 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {activeSizes.map((s, idx) => {
-                    const isOutOfStock = s.inStock === false || (typeof s.stockCount === 'number' && s.stockCount <= 0);
+                    const isSizeOutOfStock = !isSizeRowAvailable(s);
                     const isSelected = selectedSize === s.size;
                     const { sizeNumber, cmRange } = isArtificialFlowers
                       ? { sizeNumber: s.size, cmRange: '' }
                       : getBangleSizeParts(s.size);
+                    const sizePrice = typeof s.price === 'number' && s.price > 0 ? s.price : null;
                     return (
                       <button
                         key={idx}
                         type="button"
-                        disabled={isOutOfStock}
+                        disabled={isSizeOutOfStock}
                         onClick={() => {
-                          if (!isOutOfStock) {
+                          if (!isSizeOutOfStock) {
                             setSelectedSize((prev) => (prev === s.size ? null : s.size));
                             setError('');
                           }
                         }}
                         className="product-size-btn"
                         style={{
-                          background: isOutOfStock
+                          background: isSizeOutOfStock
                             ? 'rgba(0,0,0,0.06)'
                             : isSelected ? 'var(--accent-gradient)' : 'var(--bg-secondary)',
-                          color: isOutOfStock
+                          color: isSizeOutOfStock
                             ? 'var(--text-muted)'
                             : isSelected ? 'white' : 'var(--text)',
                           border: isSelected ? '1.5px solid var(--accent, #C4386C)' : '1px solid var(--border)',
                           borderRadius: 8,
                           boxShadow: isSelected ? '0 4px 14px rgba(196,56,108,0.35)' : 'none',
-                          cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-                          textDecoration: isOutOfStock ? 'line-through' : 'none',
-                          opacity: isOutOfStock ? 0.5 : 1,
+                          cursor: isSizeOutOfStock ? 'not-allowed' : 'pointer',
+                          textDecoration: isSizeOutOfStock ? 'line-through' : 'none',
+                          opacity: isSizeOutOfStock ? 0.5 : 1,
                           position: 'relative',
                         }}
-                        title={isOutOfStock ? `${s.size} is currently out of stock` : `Select size ${s.size}`}
+                        title={isSizeOutOfStock ? `${s.size} is currently out of stock` : `Select size ${s.size}${sizePrice ? ` (₹${sizePrice})` : ''}`}
                       >
                         <span style={{ fontWeight: 700 }}>{sizeNumber}</span>
                         {cmRange && (
                           <span style={{ fontSize: '0.82em', fontWeight: 500, opacity: 0.9, marginLeft: 4 }}>
                             ({cmRange})
+                          </span>
+                        )}
+                        {isArtificialFlowers && sizePrice && (
+                          <span style={{ fontSize: '0.82em', fontWeight: 600, opacity: isSelected ? 0.95 : 0.78, marginLeft: 5 }}>
+                            · ₹{sizePrice}
                           </span>
                         )}
                       </button>

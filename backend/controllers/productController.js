@@ -90,7 +90,7 @@ const partitionInStockFirst = (products = []) => {
 };
 
 const isDesignerGlassBanglesCategory = (cat) => /^(designer\s+)?glass\s+bangles$/i.test(String(cat || '').trim());
-const isJumkhasCategory = (cat) => /^jh?umkhas?$/i.test(String(cat || '').trim());
+const isJumkhasCategory = (cat) => /jh?umkh?as?/i.test(String(cat || '').trim());
 const isArtificialFlowersCategory = (cat) => /^artificial\s+flowers$/i.test(String(cat || '').trim());
 const isKidsCollectionCategory = (cat) => /kids/i.test(String(cat || '').trim());
 const isFlowerSizeSubcategoryName = (subName) => /^(strings?|center\s*clip\s*strings?)$/i.test(String(subName || '').trim());
@@ -118,12 +118,38 @@ const validateSubcategoryId = async (category, subcategoryId) => {
 
 const sanitizeSizes = (sizes) => {
   if (!Array.isArray(sizes)) return [];
-  return sizes.map((s, idx) => ({
-    size: typeof s === 'string' ? s.trim() : ((s && s.size) || '').trim(),
-    order: (s && s.order !== undefined) ? s.order : idx,
-    inStock: (s && s.inStock !== undefined) ? Boolean(s.inStock) : true,
-    stockCount: Math.max(0, parseInt(s && s.stockCount, 10) || 0),
-  })).filter(s => s.size);
+  return sizes.map((s, idx) => {
+    const rawPrice = s && s.price !== undefined && s.price !== null && s.price !== '' ? Number(s.price) : undefined;
+    const rawOriginalPrice = s && s.originalPrice !== undefined && s.originalPrice !== null && s.originalPrice !== '' ? Number(s.originalPrice) : undefined;
+    return {
+      ...(s && s._id && mongoose.Types.ObjectId.isValid(s._id) ? { _id: s._id } : {}),
+      size: typeof s === 'string' ? s.trim() : ((s && s.size) || '').trim(),
+      order: (s && s.order !== undefined) ? s.order : idx,
+      inStock: (s && s.inStock !== undefined) ? Boolean(s.inStock) : true,
+      stockCount: Math.max(0, parseInt(s && s.stockCount, 10) || 0),
+      ...(Number.isFinite(rawPrice) && rawPrice > 0 ? { price: rawPrice } : {}),
+      ...(Number.isFinite(rawOriginalPrice) && rawOriginalPrice > 0 ? { originalPrice: rawOriginalPrice } : {}),
+    };
+  }).filter((s) => s.size);
+};
+
+const deriveBasePricingFromSizes = (productSizes = [], fallbackPrice, fallbackOriginalPrice) => {
+  const priced = (Array.isArray(productSizes) ? productSizes : []).filter(
+    (s) => typeof s.price === 'number' && Number.isFinite(s.price) && s.price > 0
+  );
+  if (priced.length === 0) {
+    return { price: fallbackPrice, originalPrice: fallbackOriginalPrice };
+  }
+  const inStockPriced = priced.filter(isSizeRowAvailable);
+  const pool = inStockPriced.length > 0 ? inStockPriced : priced;
+  const lowest = pool.reduce((min, cur) => (cur.price < min.price ? cur : min), pool[0]);
+  return {
+    price: lowest.price,
+    originalPrice:
+      typeof lowest.originalPrice === 'number' && lowest.originalPrice > lowest.price
+        ? lowest.originalPrice
+        : fallbackOriginalPrice,
+  };
 };
 
 const sanitizeColorVariants = (variants, { allowSizes = true } = {}) => {
@@ -234,11 +260,15 @@ const createProduct = async (req, res) => {
 
     const productPieceCounts = (isDesignerGlassBangles || isOtherBangles) ? (pieceCounts || []) : [];
 
+    const derivedPricing = isFlowerSizeSubcategory
+      ? deriveBasePricingFromSizes(productSizes, price, originalPrice)
+      : { price, originalPrice };
+
     const product = new Product({
       name,
       description,
-      price,
-      originalPrice,
+      price: derivedPricing.price,
+      originalPrice: derivedPricing.originalPrice,
       category: isDesignerGlassBangles ? 'Designer Glass Bangles' : trimmedCat,
       subcategoryId: finalSubcategoryId,
       giftBoxDetails,
@@ -321,7 +351,7 @@ const getProducts = async (req, res) => {
     const visibleProducts = includeOrphaned
       ? products
       : products.filter((p) => isProductInAllowedCategory(p, allowedCategories));
-    res.json(adminCaller ? visibleProducts : partitionInStockFirst(visibleProducts));
+    res.json(adminCaller ? visibleProducts : visibleProducts.filter(isProductAvailableForStorefront));
   } catch (error) {
     console.error('[productController] getProducts error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -533,6 +563,9 @@ const updateProduct = async (req, res) => {
       if (sizes !== undefined) {
         product.sizes = sanitizeSizes(sizes);
       }
+      const derivedPricing = deriveBasePricingFromSizes(product.sizes, product.price, product.originalPrice);
+      product.price = derivedPricing.price;
+      product.originalPrice = derivedPricing.originalPrice;
       product.pieceCounts = [];
       product.subcategoryId = subCheck.value;
     } else {

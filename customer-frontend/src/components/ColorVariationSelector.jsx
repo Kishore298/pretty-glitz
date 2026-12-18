@@ -36,6 +36,21 @@ const ColorVariationSelector = ({
     [colorVariants]
   );
 
+  const hasColorSizes = useMemo(
+    () => availableColorVariants.some((cVar) => Array.isArray(cVar.sizes) && cVar.sizes.length > 0),
+    [availableColorVariants]
+  );
+
+  // Only show colour variants that are in stock (and in stock for the currently selected size, if any)
+  const visibleColorVariants = useMemo(() => {
+    if (!selectedSize || !hasColorSizes) return availableColorVariants;
+    return availableColorVariants.filter(
+      (cVar) =>
+        Array.isArray(cVar.sizes) &&
+        cVar.sizes.some((s) => s.size === selectedSize && isSizeRowAvailable(s))
+    );
+  }, [availableColorVariants, selectedSize, hasColorSizes]);
+
   const prefetchHeroImage = useCallback((rawUrl) => {
     if (!rawUrl || typeof Image === 'undefined') return;
     const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
@@ -97,7 +112,7 @@ const ColorVariationSelector = ({
     Math.min(80, Math.floor((containerWidth - gridGap * (columnsPerRow - 1)) / columnsPerRow))
   );
 
-  const totalCount = availableColorVariants.length;
+  const totalCount = visibleColorVariants.length;
   const hasMore = totalCount > columnsPerRow;
 
   // Toggle expand/collapse while capturing pre-toggle height for smooth transition
@@ -170,7 +185,7 @@ const ColorVariationSelector = ({
     }
   }, [selectedColor, isExpanded]);
 
-  if (!Array.isArray(availableColorVariants) || availableColorVariants.length === 0) {
+  if (!Array.isArray(visibleColorVariants) || visibleColorVariants.length === 0) {
     return null;
   }
 
@@ -366,23 +381,13 @@ const ColorVariationSelector = ({
                 }
           }
         >
-          {availableColorVariants.map((cVar, idx) => {
+          {visibleColorVariants.map((cVar, idx) => {
             const isSelected = Boolean(
               (selectedColor?._id && cVar._id && selectedColor._id.toString() === cVar._id.toString()) ||
               (selectedColor?.colorName && cVar.colorName && selectedColor.colorName.toLowerCase() === cVar.colorName.toLowerCase())
             );
 
             const thumbImg = cVar.images?.[0]?.url || fallbackImage;
-            const isOutOfStock = isColorCompletelyOutOfStock(cVar);
-            const isSelectedSizeUnavailable = Boolean(
-              !isSelected &&
-              selectedColor &&
-              selectedSize &&
-              Array.isArray(cVar.sizes) &&
-              cVar.sizes.length > 0 &&
-              !cVar.sizes.some((s) => s.size === selectedSize && isSizeRowAvailable(s))
-            );
-            const isFaded = isOutOfStock || isSelectedSizeUnavailable;
 
             // Gentle staggered reveal only for extra rows when expanded
             const isExtraRowItem = isExpanded && idx >= columnsPerRow;
@@ -399,8 +404,8 @@ const ColorVariationSelector = ({
                 onFocus={() => prefetchHeroImage(thumbImg)}
                 onTouchStart={() => prefetchHeroImage(thumbImg)}
                 onClick={() => onSelectColor && onSelectColor(cVar)}
-                title={`${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : isSelectedSizeUnavailable ? ` (Size ${selectedSize} unavailable)` : ''}`}
-                aria-label={`Select colour ${cVar.colorName}${isOutOfStock ? ' (Sold Out)' : isSelectedSizeUnavailable ? ` (Size ${selectedSize} unavailable)` : ''}`}
+                title={cVar.colorName}
+                aria-label={`Select colour ${cVar.colorName}`}
                 aria-pressed={isSelected}
                 style={{
                   position: 'relative',
@@ -424,9 +429,8 @@ const ColorVariationSelector = ({
                   boxShadow: isSelected ? '0 4px 14px rgba(196,56,108,0.26)' : '0 0 0 rgba(0,0,0,0)',
                   transform: isSelected ? 'translateY(-1px)' : 'translateY(0)',
                   cursor: 'pointer',
-                  transition: 'border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease',
+                  transition: 'border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
                   userSelect: 'none',
-                  opacity: isFaded ? (isOutOfStock ? 0.5 : 0.45) : 1,
                   width: isExpanded ? '100%' : cardWidth,
                   minWidth: isExpanded ? 0 : cardWidth,
                   flex: isExpanded ? 'unset' : '0 0 auto',
@@ -454,27 +458,6 @@ const ColorVariationSelector = ({
                     }}
                   >
                     <Check size={11} color="#FFFFFF" strokeWidth={3} />
-                  </span>
-                )}
-
-                {/* Sold Out Badge */}
-                {isOutOfStock && !isSelected && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: 3,
-                      right: 3,
-                      background: '#EF4444',
-                      color: '#FFFFFF',
-                      fontSize: '7px',
-                      fontWeight: 800,
-                      padding: '1px 3px',
-                      borderRadius: 3,
-                      lineHeight: 1,
-                      zIndex: 2,
-                    }}
-                  >
-                    Out
                   </span>
                 )}
 
@@ -558,16 +541,14 @@ const ColorVariationSelector = ({
         }
         @keyframes pgColorItemReveal {
           from {
-            opacity: 0;
             transform: translateY(6px);
           }
           to {
-            opacity: 1;
             transform: translateY(0);
           }
         }
         .pg-color-reveal {
-          animation: pgColorItemReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation: pgColorItemReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
         }
         @keyframes pgCheckBadgeIn {
           from {

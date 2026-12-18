@@ -103,13 +103,36 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
       );
     }
     if (!colorObj && !colorId && !colorNameFallback) {
-      // If no colour chosen yet, inspect default only if available, otherwise any in-stock colour variant
-      const def = product.colorVariants.find((c) => c.isDefault);
-      colorObj =
-        (def && !isColorCompletelyOutOfStock(def) ? def : null) ||
-        product.colorVariants.find((c) => !isColorCompletelyOutOfStock(c)) ||
-        def ||
-        product.colorVariants[0];
+      const requestedSizeVal = typeof size === 'object' ? size?.size : size;
+      const requestedSizeId = typeof size === 'object' ? size?._id : null;
+      const hasRequestedSize = Boolean(requestedSizeVal || requestedSizeId);
+
+      // If user selected a size before choosing a colour, check whether ANY in-stock colour has that size available
+      if (hasRequestedSize) {
+        const matchingSizeColor = product.colorVariants.find(
+          (c) =>
+            !isColorCompletelyOutOfStock(c) &&
+            Array.isArray(c.sizes) &&
+            c.sizes.some(
+              (s) =>
+                (s.size === requestedSizeVal || (requestedSizeId && s._id?.toString() === requestedSizeId.toString())) &&
+                isSizeRowAvailable(s)
+            )
+        );
+        if (matchingSizeColor) {
+          colorObj = matchingSizeColor;
+        }
+      }
+
+      if (!colorObj) {
+        // Otherwise inspect default only if available, or any in-stock colour variant
+        const def = product.colorVariants.find((c) => c.isDefault);
+        colorObj =
+          (def && !isColorCompletelyOutOfStock(def) ? def : null) ||
+          product.colorVariants.find((c) => !isColorCompletelyOutOfStock(c)) ||
+          def ||
+          product.colorVariants[0];
+      }
     }
 
     if (!colorObj) {

@@ -97,13 +97,15 @@ const productSchema = new mongoose.Schema(
     // Colour-based variations (for Designer Glass Bangles & Designer Bangles)
     colorVariants: [colorVariantSchema],
 
-    // Size-wise stock for other bangle categories (Wedding Bangles, Antique Bangles, Valaikaappu Bangles)
+    // Size-wise stock (and optional per-size pricing for Artificial Flowers Strings / Center Clip String)
     sizes: [
       {
         size: { type: String, required: true },
         order: { type: Number, default: 0 },
         inStock: { type: Boolean, default: true },
         stockCount: { type: Number, default: 0 },
+        price: { type: Number },
+        originalPrice: { type: Number },
       },
     ],
 

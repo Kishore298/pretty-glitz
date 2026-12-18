@@ -118,10 +118,13 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
         colorVariants: data.colorVariants || [],
         sizes: Array.isArray(data.sizes)
           ? data.sizes.map((s, idx) => ({
+              ...(s && s._id ? { _id: s._id } : {}),
               size: typeof s === 'string' ? s : (s.size || ''),
               order: s.order !== undefined ? s.order : idx,
               inStock: s.inStock !== undefined ? Boolean(s.inStock) : true,
               stockCount: s.stockCount !== undefined ? s.stockCount : 15,
+              price: s.price !== undefined && s.price !== null ? s.price : '',
+              originalPrice: s.originalPrice !== undefined && s.originalPrice !== null ? s.originalPrice : '',
             }))
           : [],
         isBestseller: Boolean(data.isBestseller || data.isFlagship),
@@ -142,7 +145,10 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
   const handleAddSize = () =>
     setFormData((prev) => ({
       ...prev,
-      sizes: [...(prev.sizes || []), { size: '', order: (prev.sizes || []).length, inStock: true, stockCount: 15 }],
+      sizes: [
+        ...(prev.sizes || []),
+        { size: '', order: (prev.sizes || []).length, inStock: true, stockCount: 15, price: '', originalPrice: '' },
+      ],
     }));
 
   const handleSizeChange = (index, fieldName, value) => {
@@ -234,7 +240,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
 
     const trimmedCat = (formData.category || '').trim();
     const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(trimmedCat);
-    const isJumkhas = /^jh?umkhas?$/i.test(trimmedCat);
+    const isJumkhas = /jh?umkh?as?/i.test(trimmedCat);
     const isArtificialFlowers = /^artificial\s+flowers$/i.test(trimmedCat);
 
     // Mandatory subcategory check for Designer Glass Bangles and Artificial Flowers
@@ -244,6 +250,38 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
       toast.error(msg);
       setSaving(false);
       return;
+    }
+
+    // Validate per-size labels, stock & prices for Artificial Flowers (Strings / Center Clip String)
+    const pickedSubObj = subcategories.find((s) => String(s._id) === String(formData.subcategoryId || ''));
+    const isFlowerSizeSub =
+      isArtificialFlowers && /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSubObj?.name || '').trim());
+    if (isFlowerSizeSub && Array.isArray(formData.sizes) && formData.sizes.length > 0) {
+      const baseNumPrice = Number(formData.price);
+      for (const s of formData.sizes) {
+        if (!s.size || !String(s.size).trim()) {
+          setError('Please enter a size label (e.g. 12 inch) for every size row.');
+          setSaving(false);
+          return;
+        }
+        if ((Number(s.stockCount) || 0) < 0) {
+          setError(`Stock quantity cannot be negative for size "${s.size}".`);
+          setSaving(false);
+          return;
+        }
+        const rowPrice = s.price !== '' && s.price !== null && s.price !== undefined ? Number(s.price) : NaN;
+        if ((!Number.isFinite(rowPrice) || rowPrice <= 0) && (!Number.isFinite(baseNumPrice) || baseNumPrice <= 0)) {
+          setError(`Please enter a selling price (₹) for size "${s.size}".`);
+          setSaving(false);
+          return;
+        }
+        const rowOrig = s.originalPrice !== '' && s.originalPrice !== null && s.originalPrice !== undefined ? Number(s.originalPrice) : NaN;
+        if (Number.isFinite(rowOrig) && rowOrig > 0 && Number.isFinite(rowPrice) && rowPrice > 0 && rowOrig < rowPrice) {
+          setError(`Original MRP (₹${rowOrig}) cannot be less than selling price (₹${rowPrice}) for size "${s.size}".`);
+          setSaving(false);
+          return;
+        }
+      }
     }
 
     // Perform comprehensive colour variation validation (Designer Glass Bangles & Jumkhas with colors)
@@ -325,11 +363,34 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
       }
     }
 
+    const payload = { ...formData };
+    const pickedSubForPayload = subcategories.find((s) => String(s._id) === String(formData.subcategoryId || ''));
+    const isFlowerSizePayload =
+      /^artificial\s+flowers$/i.test((formData.category || '').trim()) &&
+      /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSubForPayload?.name || '').trim());
+    if (isFlowerSizePayload && Array.isArray(formData.sizes)) {
+      const pricedRows = formData.sizes
+        .map((s) => ({
+          price: Number(s.price),
+          originalPrice: Number(s.originalPrice),
+          inStock: s.inStock !== false && (Number(s.stockCount) || 0) > 0,
+        }))
+        .filter((s) => Number.isFinite(s.price) && s.price > 0);
+      if (pricedRows.length > 0) {
+        const pool = pricedRows.filter((s) => s.inStock);
+        const lowest = (pool.length > 0 ? pool : pricedRows).reduce((min, cur) => (cur.price < min.price ? cur : min));
+        payload.price = lowest.price;
+        if (Number.isFinite(lowest.originalPrice) && lowest.originalPrice > lowest.price) {
+          payload.originalPrice = lowest.originalPrice;
+        }
+      }
+    }
+
     try {
       if (isEdit) {
-        await api.put(`/products/${productId}`, formData);
+        await api.put(`/products/${productId}`, payload);
       } else {
-        await api.post('/products', formData);
+        await api.post('/products', payload);
       }
       if (onSuccess) onSuccess();
       onClose();
@@ -588,81 +649,95 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                     );
                   })()}
 
-                  <div className="admin-form-grid-prices">
-                    {field(
-                      'Selling Price (₹) *',
-                      <input
-                        type="number"
-                        name="price"
-                        required
-                        value={formData.price}
-                        onChange={handleChange}
-                        placeholder="e.g. 999"
-                        className="admin-input"
-                      />
-                    )}
-                    {field(
-                      'Original MRP Price (₹)',
-                      <input
-                        type="number"
-                        name="originalPrice"
-                        value={formData.originalPrice}
-                        onChange={handleChange}
-                        placeholder="e.g. 1499 (optional, for discount slash)"
-                        className="admin-input"
-                      />
-                    )}
-                    {field(
-                      'Quantity / Packaging Unit',
-                      <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 8 }}>
-                        <input
-                          type="number"
-                          min="1"
-                          name="packagingQuantity"
-                          value={formData.packagingQuantity !== undefined ? formData.packagingQuantity : 1}
-                          onChange={handleChange}
-                          placeholder="Qty (e.g. 1)"
-                          className="admin-input"
-                          title="Quantity / Count (e.g. 1, 2, 4, 12)"
-                        />
-                        <AdminDropdown
-                          value={formData.packagingType || ''}
-                          onChange={(val) => setFormData((prev) => ({ ...prev, packagingType: val }))}
-                          placeholder="-- Unit --"
-                          options={[
-                            { value: '', label: '-- Unit --' },
-                            { value: 'Set', label: 'Set' },
-                            { value: 'Dozen', label: 'Dozen' },
-                            { value: 'Pieces', label: 'Pieces' },
-                            { value: 'Pair', label: 'Pair' },
-                            { value: 'Pack', label: 'Pack' },
-                            { value: 'Box', label: 'Box' },
-                          ]}
-                          style={{ width: '100%' }}
-                        />
-                      </div>,
-                      formData.packagingType
-                        ? `Display preview: ₹${formData.price || '380'}${formData.originalPrice ? ` ₹${formData.originalPrice}` : ''} (${(() => {
-                            const qty = formData.packagingQuantity && Number(formData.packagingQuantity) > 0 ? Number(formData.packagingQuantity) : 1;
-                            const unit = (formData.packagingType || '').trim();
-                            const lower = unit.toLowerCase();
-                            if (lower === 'set') return `${qty} ${qty > 1 ? 'Sets' : 'Set'}`;
-                            if (lower === 'dozen') return `${qty} Dozen`;
-                            if (lower === 'pieces' || lower === 'piece') return `${qty} ${qty === 1 ? 'Piece' : 'Pieces'}`;
-                            if (lower === 'pair' || lower === 'pairs') return `${qty} ${qty === 1 ? 'Pair' : 'Pairs'}`;
-                            if (lower === 'pack' || lower === 'packs') return `${qty} ${qty === 1 ? 'Pack' : 'Packs'}`;
-                            if (lower === 'box' || lower === 'boxes') return `${qty} ${qty === 1 ? 'Box' : 'Boxes'}`;
-                            return `${qty} ${unit}`;
-                          })()})`
-                        : 'Define the number and unit (e.g. 1 Set, 2 Dozen, 6 Pieces)'
-                    )}
-                  </div>
+                  {(() => {
+                    const pickedSubPrice = subcategories.find((s) => String(s._id) === String(formData.subcategoryId || ''));
+                    const isFlowerSizeSubPrice =
+                      /^artificial\s+flowers$/i.test((formData.category || '').trim()) &&
+                      /^(strings?|center\s*clip\s*strings?)$/i.test((pickedSubPrice?.name || '').trim());
+                    const hasPerSizeFlowerPrice =
+                      isFlowerSizeSubPrice &&
+                      (formData.sizes || []).some((s) => Number(s.price) > 0);
+                    return (
+                      <div className="admin-form-grid-prices">
+                        {field(
+                          isFlowerSizeSubPrice ? 'Base / Starting Price (₹)' : 'Selling Price (₹) *',
+                          <input
+                            type="number"
+                            name="price"
+                            required={!hasPerSizeFlowerPrice}
+                            value={formData.price}
+                            onChange={handleChange}
+                            placeholder={isFlowerSizeSubPrice ? 'Auto-set from lowest size price' : 'e.g. 999'}
+                            className="admin-input"
+                          />,
+                          isFlowerSizeSubPrice
+                            ? 'Optional when size prices are set below — auto-updates to the lowest size price.'
+                            : undefined
+                        )}
+                        {field(
+                          'Original MRP Price (₹)',
+                          <input
+                            type="number"
+                            name="originalPrice"
+                            value={formData.originalPrice}
+                            onChange={handleChange}
+                            placeholder="e.g. 1499 (optional, for discount slash)"
+                            className="admin-input"
+                          />
+                        )}
+                        {field(
+                          'Quantity / Packaging Unit',
+                          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 8 }}>
+                            <input
+                              type="number"
+                              min="1"
+                              name="packagingQuantity"
+                              value={formData.packagingQuantity !== undefined ? formData.packagingQuantity : 1}
+                              onChange={handleChange}
+                              placeholder="Qty (e.g. 1)"
+                              className="admin-input"
+                              title="Quantity / Count (e.g. 1, 2, 4, 12)"
+                            />
+                            <AdminDropdown
+                              value={formData.packagingType || ''}
+                              onChange={(val) => setFormData((prev) => ({ ...prev, packagingType: val }))}
+                              placeholder="-- Unit --"
+                              options={[
+                                { value: '', label: '-- Unit --' },
+                                { value: 'Set', label: 'Set' },
+                                { value: 'Dozen', label: 'Dozen' },
+                                { value: 'Pieces', label: 'Pieces' },
+                                { value: 'Pair', label: 'Pair' },
+                                { value: 'Pack', label: 'Pack' },
+                                { value: 'Box', label: 'Box' },
+                              ]}
+                              style={{ width: '100%' }}
+                            />
+                          </div>,
+                          formData.packagingType
+                            ? `Display preview: ₹${formData.price || '380'}${formData.originalPrice ? ` ₹${formData.originalPrice}` : ''} (${(() => {
+                                const qty = formData.packagingQuantity && Number(formData.packagingQuantity) > 0 ? Number(formData.packagingQuantity) : 1;
+                                const unit = (formData.packagingType || '').trim();
+                                const lower = unit.toLowerCase();
+                                if (lower === 'set') return `${qty} ${qty > 1 ? 'Sets' : 'Set'}`;
+                                if (lower === 'dozen') return `${qty} Dozen`;
+                                if (lower === 'pieces' || lower === 'piece') return `${qty} ${qty === 1 ? 'Piece' : 'Pieces'}`;
+                                if (lower === 'pair' || lower === 'pairs') return `${qty} ${qty === 1 ? 'Pair' : 'Pairs'}`;
+                                if (lower === 'pack' || lower === 'packs') return `${qty} ${qty === 1 ? 'Pack' : 'Packs'}`;
+                                if (lower === 'box' || lower === 'boxes') return `${qty} ${qty === 1 ? 'Box' : 'Boxes'}`;
+                                return `${qty} ${unit}`;
+                              })()})`
+                            : 'Define the number and unit (e.g. 1 Set, 2 Dozen, 6 Pieces)'
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
-              {/* TIER 1: Colour Variations (Designer Glass Bangles with sizes, Jumkhas without sizes) */}
+              {/* TIER 1: Colour Variations (Designer Glass Bangles with sizes, Jumkhas / Jhumkas without sizes) */}
               {(/^(designer\s+)?glass\s+bangles$/i.test((formData.category || '').trim()) ||
-                /^jh?umkhas?$/i.test((formData.category || '').trim())) && (
+                /jh?umkh?as?/i.test((formData.category || '').trim())) && (
                 <BangleVariationManager
                   colorVariants={formData.colorVariants || []}
                   allowSizes={/^(designer\s+)?glass\s+bangles$/i.test((formData.category || '').trim())}
@@ -677,7 +752,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
               {(() => {
                 const catTrimmed = (formData.category || '').trim();
                 const isGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(catTrimmed);
-                const isJumkhas = /^jh?umkhas?$/i.test(catTrimmed);
+                const isJumkhas = /jh?umkh?as?/i.test(catTrimmed);
                 const hasColorVariantsAdded = Array.isArray(formData.colorVariants) && formData.colorVariants.length > 0;
                 const isOtherBangles = !isGlassBangles && catTrimmed.toLowerCase().includes('bangle');
                 const isKidsCollection = /kids/i.test(catTrimmed);
@@ -694,11 +769,11 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                         <div>
                           <span style={{ fontSize: '0.74rem', color: 'var(--accent-gold)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', display: 'block' }}>
-                            2. Size-Wise Inventory & Stock Toggles
+                            {isFlowerSizeSub ? '2. Size-Wise Pricing & Stock' : '2. Size-Wise Inventory & Stock Toggles'}
                           </span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                             {isFlowerSizeSub
-                              ? `Add length options (e.g. 8 inch, 12 inch, 16 inch) and stock availability for ${selectedSub?.name || 'this item'}.`
+                              ? `Add length options (e.g. 8 inch, 12 inch, 16 inch) with individual price (₹), optional MRP, and stock for ${selectedSub?.name || 'this item'}.`
                               : isKidsCollection
                               ? 'Manage custom kids bangle sizes and individual stock availability.'
                               : `Manage sizes and individual stock availability for ${formData.category}.`}
@@ -731,7 +806,14 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                                     ...prev,
                                     sizes: [
                                       ...(prev.sizes || []),
-                                      { size: preset, order: (prev.sizes || []).length, inStock: true, stockCount: 15 },
+                                      {
+                                        size: preset,
+                                        order: (prev.sizes || []).length,
+                                        inStock: true,
+                                        stockCount: 15,
+                                        price: '',
+                                        originalPrice: '',
+                                      },
                                     ],
                                   }))
                                 }
@@ -753,55 +835,134 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                         </div>
                       )}
 
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 245px), 1fr))', gap: 10 }}>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: isFlowerSizeSub
+                            ? 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))'
+                            : 'repeat(auto-fill, minmax(min(100%, 245px), 1fr))',
+                          gap: 10,
+                        }}
+                      >
                         {(formData.sizes || []).map((sizeObj, idx) => (
                           <div
                             key={idx}
                             style={{
                               display: 'flex',
-                              alignItems: 'center',
+                              flexDirection: isFlowerSizeSub ? 'column' : 'row',
+                              alignItems: isFlowerSizeSub ? 'stretch' : 'center',
                               gap: 8,
                               background: 'rgba(255, 255, 255, 0.03)',
                               borderRadius: 10,
-                              padding: '8px 12px',
+                              padding: isFlowerSizeSub ? '10px 12px' : '8px 12px',
                               border: '1px solid var(--card-border)',
                             }}
                           >
-                            <input
-                              type="text"
-                              value={sizeObj.size}
-                              onChange={(e) => handleSizeChange(idx, 'size', e.target.value)}
-                              placeholder={isFlowerSizeSub ? 'e.g. 12 inch' : isKidsCollection ? 'e.g. 1.6' : 'e.g. 2.4'}
-                              className="admin-input"
-                              style={{ width: isFlowerSizeSub ? 96 : 70, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
-                            />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
-                              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Qty:</span>
-                              <input
-                                type="number"
-                                min="0"
-                                value={sizeObj.stockCount !== undefined ? sizeObj.stockCount : 15}
-                                onChange={(e) => handleSizeChange(idx, 'stockCount', e.target.value)}
-                                className="admin-input"
-                                style={{ width: 60, padding: '4px 6px', height: 32, fontSize: '0.82rem' }}
-                              />
-                            </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: '0.75rem', color: sizeObj.inStock ? '#10B981' : '#EF4444' }}>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(sizeObj.inStock)}
-                                onChange={(e) => handleSizeChange(idx, 'inStock', e.target.checked)}
-                              />
-                              <span>{sizeObj.inStock ? 'In' : 'Out'}</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSize(idx)}
-                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
-                              title="Remove size"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {isFlowerSizeSub ? (
+                              <>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <input
+                                    type="text"
+                                    value={sizeObj.size}
+                                    onChange={(e) => handleSizeChange(idx, 'size', e.target.value)}
+                                    placeholder="e.g. 12 inch"
+                                    className="admin-input"
+                                    style={{ flex: 1, minWidth: 84, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                                  />
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Qty:</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={sizeObj.stockCount !== undefined ? sizeObj.stockCount : 15}
+                                      onChange={(e) => handleSizeChange(idx, 'stockCount', e.target.value)}
+                                      className="admin-input"
+                                      style={{ width: 60, padding: '4px 6px', height: 32, fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+                                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: '0.75rem', color: sizeObj.inStock ? '#10B981' : '#EF4444' }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(sizeObj.inStock)}
+                                      onChange={(e) => handleSizeChange(idx, 'inStock', e.target.checked)}
+                                    />
+                                    <span>{sizeObj.inStock ? 'In' : 'Out'}</span>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSize(idx)}
+                                    style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+                                    title="Remove size"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--accent-gold)', fontWeight: 600, whiteSpace: 'nowrap' }}>₹ Price:</span>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      value={sizeObj.price !== undefined && sizeObj.price !== null ? sizeObj.price : ''}
+                                      onChange={(e) => handleSizeChange(idx, 'price', e.target.value)}
+                                      placeholder={formData.price ? String(formData.price) : 'e.g. 180'}
+                                      className="admin-input"
+                                      style={{ width: '100%', minWidth: 0, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>MRP:</span>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      value={sizeObj.originalPrice !== undefined && sizeObj.originalPrice !== null ? sizeObj.originalPrice : ''}
+                                      onChange={(e) => handleSizeChange(idx, 'originalPrice', e.target.value)}
+                                      placeholder="Optional"
+                                      className="admin-input"
+                                      style={{ width: '100%', minWidth: 0, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <input
+                                  type="text"
+                                  value={sizeObj.size}
+                                  onChange={(e) => handleSizeChange(idx, 'size', e.target.value)}
+                                  placeholder={isKidsCollection ? 'e.g. 1.6' : 'e.g. 2.4'}
+                                  className="admin-input"
+                                  style={{ width: 70, padding: '4px 8px', height: 32, fontSize: '0.82rem' }}
+                                />
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
+                                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Qty:</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={sizeObj.stockCount !== undefined ? sizeObj.stockCount : 15}
+                                    onChange={(e) => handleSizeChange(idx, 'stockCount', e.target.value)}
+                                    className="admin-input"
+                                    style={{ width: 60, padding: '4px 6px', height: 32, fontSize: '0.82rem' }}
+                                  />
+                                </div>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: '0.75rem', color: sizeObj.inStock ? '#10B981' : '#EF4444' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(sizeObj.inStock)}
+                                    onChange={(e) => handleSizeChange(idx, 'inStock', e.target.checked)}
+                                  />
+                                  <span>{sizeObj.inStock ? 'In' : 'Out'}</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSize(idx)}
+                                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+                                  title="Remove size"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         ))}
                       </div>
