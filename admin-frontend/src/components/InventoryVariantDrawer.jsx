@@ -21,6 +21,7 @@ const InventoryVariantDrawer = ({
       if (product.tier === 'TIER_1_COLOR_SIZE') {
         const clonedColors = (product.colorVariants || []).map((c) => ({
           ...c,
+          stockCount: typeof c.stockCount === 'number' ? c.stockCount : null,
           sizes: (c.sizes || []).map((s) => ({
             ...s,
             stockCount: typeof s.stockCount === 'number' ? s.stockCount : 0,
@@ -63,6 +64,33 @@ const InventoryVariantDrawer = ({
 
       // Color inStock rollup
       nextColors[colorIdx].inStock = nextColors[colorIdx].sizes.some((s) => s.stockCount > 0);
+      return { ...prev, colorVariants: nextColors };
+    });
+  };
+
+  // Handle direct stock/availability change for size-less color variants (Jumkhas)
+  const handleColorDirectStockChange = (colorIdx, field, rawVal, delta = 0) => {
+    setVariantsState((prev) => {
+      const nextColors = [...prev.colorVariants];
+      const target = { ...nextColors[colorIdx] };
+      if (field === 'stockCount') {
+        if (rawVal === '' || rawVal === null) {
+          target.stockCount = null;
+        } else {
+          const current = typeof target.stockCount === 'number' ? target.stockCount : 0;
+          const nextVal = delta !== 0 ? current + delta : parseInt(rawVal, 10);
+          const clamped = Math.max(0, isNaN(nextVal) ? 0 : nextVal);
+          target.stockCount = clamped;
+          target.inStock = clamped > 0;
+        }
+      } else if (field === 'inStock') {
+        if (rawVal === true && typeof target.stockCount === 'number' && target.stockCount <= 0) {
+          target.inStock = false;
+        } else {
+          target.inStock = Boolean(rawVal);
+        }
+      }
+      nextColors[colorIdx] = target;
       return { ...prev, colorVariants: nextColors };
     });
   };
@@ -281,7 +309,11 @@ const InventoryVariantDrawer = ({
                 >
                   {variantsState.colorVariants.map((cVar, cIdx) => {
                     const isActive = activeColorIdx === cIdx;
-                    const colorStock = cVar.sizes.reduce((acc, s) => acc + (s.stockCount || 0), 0);
+                    const hasSizes = Array.isArray(cVar.sizes) && cVar.sizes.length > 0;
+                    const colorStock = hasSizes
+                      ? cVar.sizes.reduce((acc, s) => acc + (s.stockCount || 0), 0)
+                      : (typeof cVar.stockCount === 'number' ? cVar.stockCount : (cVar.inStock === false ? 0 : '∞'));
+                    const isOos = hasSizes ? colorStock <= 0 : (cVar.inStock === false || cVar.stockCount === 0);
                     return (
                       <button
                         key={cVar._id || cIdx}
@@ -324,8 +356,8 @@ const InventoryVariantDrawer = ({
                             fontSize: '0.72rem',
                             padding: '1px 6px',
                             borderRadius: 999,
-                            background: colorStock <= 0 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
-                            color: colorStock <= 0 ? '#F87171' : '#34D399',
+                            background: isOos ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
+                            color: isOos ? '#F87171' : '#34D399',
                             fontWeight: 700,
                           }}
                         >
@@ -337,7 +369,108 @@ const InventoryVariantDrawer = ({
                 </div>
 
                 {/* Active Color Details */}
-                {variantsState.colorVariants[activeColorIdx] && (
+                {variantsState.colorVariants[activeColorIdx] && (() => {
+                  const activeColor = variantsState.colorVariants[activeColorIdx];
+                  const activeHasSizes = Array.isArray(activeColor.sizes) && activeColor.sizes.length > 0;
+
+                  if (!activeHasSizes) {
+                    const trackedCount = activeColor.stockCount;
+                    const isTracked = typeof trackedCount === 'number';
+                    const isInStock = activeColor.inStock !== false && (!isTracked || trackedCount > 0);
+                    return (
+                      <div
+                        style={{
+                          background: 'var(--surface-primary, #14131E)',
+                          border: !isInStock
+                            ? '1px solid rgba(239, 68, 68, 0.3)'
+                            : isTracked && trackedCount <= threshold
+                            ? '1px solid rgba(245, 158, 11, 0.3)'
+                            : '1px solid var(--card-border, rgba(255, 255, 255, 0.08))',
+                          borderRadius: 14,
+                          padding: '16px 18px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 14,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ fontSize: '1rem', fontWeight: 700, color: '#FFFFFF' }}>
+                              {activeColor.colorName}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', marginTop: 4, fontWeight: 600, color: !isInStock ? '#EF4444' : isTracked && trackedCount <= threshold ? '#F59E0B' : '#10B981' }}>
+                              {!isInStock
+                                ? '● Out of Stock'
+                                : isTracked
+                                ? (trackedCount <= threshold ? `▲ Low Stock (${trackedCount} left)` : `✓ In Stock (${trackedCount} pcs)`)
+                                : '✓ Available (Untracked)'}
+                            </div>
+                          </div>
+
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600, color: isInStock ? '#10B981' : '#EF4444' }}>
+                            <input
+                              type="checkbox"
+                              checked={isInStock}
+                              disabled={isTracked && trackedCount <= 0}
+                              onChange={(e) => handleColorDirectStockChange(activeColorIdx, 'inStock', e.target.checked)}
+                            />
+                            <span>{isInStock ? 'In Stock' : 'Out of Stock'}</span>
+                          </label>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                            Tracked Stock Qty (leave blank for unlimited/untracked):
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleColorDirectStockChange(activeColorIdx, 'stockCount', null, -1)}
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 8,
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                border: '1px solid var(--card-border)',
+                                color: '#FFFFFF',
+                                cursor: 'pointer',
+                                fontSize: '1rem',
+                              }}
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min="0"
+                              placeholder="Optional"
+                              value={isTracked ? trackedCount : ''}
+                              onChange={(e) => handleColorDirectStockChange(activeColorIdx, 'stockCount', e.target.value)}
+                              className="admin-input"
+                              style={{ width: 84, height: 32, textAlign: 'center', fontSize: '0.88rem', fontWeight: 700, borderRadius: 8, padding: '0 6px' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleColorDirectStockChange(activeColorIdx, 'stockCount', null, 1)}
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 8,
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                border: '1px solid var(--card-border)',
+                                color: '#FFFFFF',
+                                cursor: 'pointer',
+                                fontSize: '1rem',
+                              }}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
                   <div>
                     {/* Fill All Shortcut Row */}
                     <div
@@ -495,7 +628,8 @@ const InventoryVariantDrawer = ({
                       })}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 

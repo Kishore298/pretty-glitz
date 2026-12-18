@@ -54,9 +54,9 @@
           }
           apiBase = apiBase.replace(/\/+$/, '');
           var p = window.location.pathname;
-          var m = p.match(/^\/product\/([^/?#]+)$/);
+          var m = p.match(/^\/products?\/([^/?#]+)$/);
           if (m && m[1]) {
-            var slug = decodeURIComponent(m[1]);
+            var slug = decodeURIComponent(m[1]).replace(/[.,!?;:]+$/g, '');
             var target = apiBase + '/products/' + encodeURIComponent(slug);
             window.__PG_PRODUCT_PREFETCH__ = {
               key: slug,
@@ -86,17 +86,18 @@
     />
 
     <!-- Open Graph / Social Media -->
+    <link rel="canonical" href="https://prettyglitz.in/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="PrettyGlitz — Premium Bangles, Jewels & Accessories" />
     <meta property="og:description" content="Discover exquisite bangles, everlasting artificial flowers, premium jumkhas, and elegant jewels. Handcrafted accessories for your most precious moments." />
-    <meta property="og:image" content="%PUBLIC_URL%/pretty-glitz-logo.png" />
-    <meta property="og:url" content="https://pretty-glitz-z22x.vercel.app/" />
+    <meta property="og:image" content="https://prettyglitz.in/pretty-glitz-logo.png" />
+    <meta property="og:url" content="https://prettyglitz.in/" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="PrettyGlitz — Premium Bangles, Jewels & Accessories" />
     <meta name="twitter:description" content="Discover exquisite bangles, everlasting artificial flowers, premium jumkhas, and elegant jewels." />
-    <meta name="twitter:image" content="%PUBLIC_URL%/pretty-glitz-logo.png" />
+    <meta name="twitter:image" content="https://prettyglitz.in/pretty-glitz-logo.png" />
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

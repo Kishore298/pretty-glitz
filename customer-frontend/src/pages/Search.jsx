@@ -5,6 +5,7 @@ import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
 import { motion } from 'framer-motion';
 import { Search as SearchIcon, Sparkles, ArrowRight } from 'lucide-react';
+import { sortWithInStockFirst } from '../utils/stockValidator';
 
 const Search = () => {
   const [searchParams] = useSearchParams();
@@ -45,14 +46,14 @@ const Search = () => {
       // If the query is just "offers", simulate an offers fetch
       if (lowerQuery === 'offers') {
          const offers = data.filter(p => p.isOffer);
-         setResults(offers);
+         setResults(sortWithInStockFirst(offers));
       } else {
          const filtered = data.filter(p => 
            p.name.toLowerCase().includes(lowerQuery) || 
            (p.category && p.category.toLowerCase().includes(lowerQuery)) ||
            (p.description && p.description.toLowerCase().includes(lowerQuery))
          );
-         setResults(filtered);
+         setResults(sortWithInStockFirst(filtered));
       }
     } catch(err) { console.error(err); }
     setLoading(false);

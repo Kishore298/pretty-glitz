@@ -5,6 +5,21 @@
  * that avoid displaying raw MongoDB ObjectIds in browser URLs.
  */
 
+export const stripTrailingPunctuation = (text = '') =>
+  String(text || '').trim().replace(/[.,!?;:]+$/g, '').trim();
+
+/**
+ * Normalizes any storefront URL origin so shared & canonical links never include `www.`.
+ */
+export const getCanonicalOrigin = () => {
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return 'https://prettyglitz.in';
+  }
+  return window.location.origin
+    .replace(/^(https?:\/\/)www\./i, '$1')
+    .replace(/\/+$/, '');
+};
+
 export const slugify = (text) => {
   if (!text) return '';
   return text

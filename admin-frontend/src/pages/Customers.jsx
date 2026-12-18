@@ -17,6 +17,7 @@ import {
   Send,
   ExternalLink,
   CheckCircle2,
+  Copy,
 } from 'lucide-react';
 import api from '../utils/api';
 import { optimizeImageUrl } from '../utils/cloudinary';
@@ -506,13 +507,13 @@ const Customers = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: 840 }}>
             <thead>
               <tr style={{ background: 'rgba(255, 255, 255, 0.03)', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Customer</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Orders</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Spend (LTV)</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Avg. Order</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Location</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Last Active</th>
-                <th style={{ padding: '14px 18px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right' }}>Actions</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Customer</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Orders</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Total Spend (LTV)</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Avg. Order</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Location</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Last Active</th>
+                <th style={{ padding: '14px 16px', fontSize: '0.75rem', fontWeight: 700, color: '#ACA6B8', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right', whiteSpace: 'nowrap', width: '1%' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -543,7 +544,7 @@ const Customers = () => {
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     {/* Customer */}
-                    <td style={{ padding: '14px 18px' }}>
+                    <td style={{ padding: '14px 16px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div
                           style={{
@@ -562,11 +563,11 @@ const Customers = () => {
                         >
                           {cust.name.charAt(0).toUpperCase()}
                         </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#FAF9FC' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#FAF9FC', whiteSpace: 'nowrap' }}>
                             {cust.name}
                           </div>
-                          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                          <div style={{ fontSize: '0.78rem', color: '#ACA6B8', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, whiteSpace: 'nowrap' }}>
                             <Phone size={12} />
                             {cust.displayPhone || `+91 ${cust.phone}`}
                           </div>
@@ -575,55 +576,78 @@ const Customers = () => {
                     </td>
 
                     {/* Orders count */}
-                    <td style={{ padding: '14px 18px' }}>
+                    <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
-                          display: 'inline-block',
-                          padding: '3px 10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '4px 11px',
                           borderRadius: 999,
-                          fontSize: '0.78rem',
+                          fontSize: '0.75rem',
                           fontWeight: 700,
-                          background: cust.totalOrders > 1 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.06)',
-                          color: cust.totalOrders > 1 ? '#10B981' : '#FAF9FC',
-                          border: cust.totalOrders > 1 ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(255, 255, 255, 0.1)',
+                          whiteSpace: 'nowrap',
+                          fontVariantNumeric: 'tabular-nums',
+                          letterSpacing: '0.01em',
+                          background:
+                            cust.totalOrders > 1
+                              ? 'rgba(16, 185, 129, 0.14)'
+                              : cust.totalOrders === 1
+                              ? 'rgba(201, 168, 76, 0.14)'
+                              : 'rgba(255, 255, 255, 0.04)',
+                          color:
+                            cust.totalOrders > 1
+                              ? '#34D399'
+                              : cust.totalOrders === 1
+                              ? '#E5C378'
+                              : '#9CA3AF',
+                          border:
+                            cust.totalOrders > 1
+                              ? '1px solid rgba(16, 185, 129, 0.34)'
+                              : cust.totalOrders === 1
+                              ? '1px solid rgba(201, 168, 76, 0.34)'
+                              : '1px solid rgba(255, 255, 255, 0.1)',
                         }}
                       >
-                        {cust.totalOrders} {cust.totalOrders === 1 ? 'order' : 'orders'}
+                        <span style={{ fontWeight: 800 }}>{cust.totalOrders}</span>
+                        <span style={{ fontWeight: 600, opacity: 0.9 }}>
+                          {cust.totalOrders === 1 ? 'order' : 'orders'}
+                        </span>
                       </span>
                     </td>
 
                     {/* Total Spend */}
-                    <td style={{ padding: '14px 18px' }}>
+                    <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
                       <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#FAF9FC', fontFamily: 'Outfit, sans-serif' }}>
                         ₹{cust.totalSpend.toLocaleString('en-IN')}
                       </div>
                     </td>
 
                     {/* AOV */}
-                    <td style={{ padding: '14px 18px' }}>
+                    <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
                       <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#ACA6B8', fontFamily: 'Outfit, sans-serif' }}>
                         ₹{cust.averageOrderValue.toLocaleString('en-IN')}
                       </div>
                     </td>
 
                     {/* City */}
-                    <td style={{ padding: '14px 18px' }}>
-                      <div style={{ fontSize: '0.84rem', color: '#FAF9FC', display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <MapPin size={13} style={{ color: '#ACA6B8' }} />
+                    <td style={{ padding: '14px 16px' }}>
+                      <div style={{ fontSize: '0.84rem', color: '#FAF9FC', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                        <MapPin size={13} style={{ color: '#ACA6B8', flexShrink: 0 }} />
                         {cust.city || '—'}
                       </div>
                     </td>
 
                     {/* Last Active */}
-                    <td style={{ padding: '14px 18px' }}>
+                    <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
                       <div style={{ fontSize: '0.8rem', color: '#ACA6B8' }}>
                         {cust.lastOrderDate ? new Date(cust.lastOrderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                       </div>
                     </td>
 
                     {/* Action */}
-                    <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <td style={{ padding: '14px 16px', textAlign: 'right', whiteSpace: 'nowrap', width: '1%' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -631,18 +655,20 @@ const Customers = () => {
                           }}
                           title="View customer's saved Cart & Wishlist items"
                           style={{
-                            padding: '6px 12px',
+                            height: 30,
+                            padding: '0 10px',
                             borderRadius: 8,
                             background: 'rgba(139, 92, 246, 0.14)',
                             border: '1px solid rgba(139, 92, 246, 0.35)',
                             color: '#C4B5FD',
                             fontWeight: 700,
-                            fontSize: '0.76rem',
+                            fontSize: '0.74rem',
                             cursor: 'pointer',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 5,
                             whiteSpace: 'nowrap',
+                            flexShrink: 0,
                           }}
                         >
                           <ShoppingBag size={12} />
@@ -658,17 +684,20 @@ const Customers = () => {
                           }}
                           title="Send custom WhatsApp offer"
                           style={{
-                            padding: '6px 12px',
+                            height: 30,
+                            padding: '0 10px',
                             borderRadius: 8,
                             background: 'rgba(37, 211, 102, 0.12)',
                             border: '1px solid rgba(37, 211, 102, 0.35)',
                             color: '#25D366',
                             fontWeight: 700,
-                            fontSize: '0.76rem',
+                            fontSize: '0.74rem',
                             cursor: 'pointer',
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 5,
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
                           }}
                         >
                           <Sparkles size={12} />
@@ -680,17 +709,20 @@ const Customers = () => {
                             handleOpenCustomer(cust, 'orders');
                           }}
                           style={{
-                            padding: '6px 14px',
+                            height: 30,
+                            padding: '0 11px',
                             borderRadius: 8,
                             background: 'rgba(196, 56, 108, 0.15)',
                             border: '1px solid rgba(196, 56, 108, 0.3)',
                             color: '#EC4899',
                             fontWeight: 700,
-                            fontSize: '0.78rem',
+                            fontSize: '0.74rem',
                             cursor: 'pointer',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: 6,
+                            gap: 5,
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
                           }}
                         >
                           <span>History</span>
@@ -1032,8 +1064,48 @@ const Customers = () => {
 
                           {/* Tracking ID if any */}
                           {ord.trackingId && (
-                            <div style={{ marginBottom: 12, fontSize: '0.8rem', color: '#3B82F6', fontWeight: 600 }}>
-                              AWB / Tracking: {ord.trackingId} ({ord.courierPartner || 'ST Courier'})
+                            <div style={{ marginBottom: 12, fontSize: '0.8rem', color: '#A78BFA', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span>
+                                AWB / Tracking: <span style={{ fontFamily: 'monospace', color: '#FAF9FC' }}>{ord.trackingId}</span> ({ord.courierPartner || 'ST Courier'})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(ord.trackingId);
+                                  toast.success('AWB copied!');
+                                }}
+                                style={{
+                                  background: 'rgba(255, 255, 255, 0.06)',
+                                  border: '1px solid rgba(167, 139, 250, 0.35)',
+                                  color: '#FAF9FC',
+                                  borderRadius: 6,
+                                  padding: '2px 7px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                }}
+                              >
+                                <Copy size={10} /> Copy AWB
+                              </button>
+                              <a
+                                href="https://stcourier.com/track/shipment"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  color: '#A78BFA',
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  fontSize: '0.74rem',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Track <ExternalLink size={11} />
+                              </a>
                             </div>
                           )}
 

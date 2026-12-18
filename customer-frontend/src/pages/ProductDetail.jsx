@@ -3,7 +3,7 @@ import { useParams, Link, useLocation, useNavigationType } from 'react-router-do
 import api from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CartContext, resolveStock, isColorCompletelyOutOfStock } from '../context/CartContext';
-import { isSizeRowAvailable } from '../utils/stockValidator';
+import { isSizeRowAvailable, sortWithInStockFirst } from '../utils/stockValidator';
 import { useWishlist } from '../context/WishlistContext';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -32,7 +32,7 @@ import ColorVariationSelector from '../components/ColorVariationSelector';
 import { formatProductName, formatPackagingLabel } from '../utils/formatHelper';
 import ProductDetailSkeleton from '../components/ProductDetailSkeleton';
 import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
-import { slugify } from '../utils/urlHelper';
+import { slugify, getCanonicalOrigin, stripTrailingPunctuation } from '../utils/urlHelper';
 import logoImg from '../assets/pretty-glitz-logo.webp';
 
 // In-memory LRU cache so returning from Cart/Wishlist renders ProductDetail + Complete Your Look on frame 1 without a white flash
@@ -78,6 +78,7 @@ const ProductDetail = () => {
   const initialCache = hasRestoreTarget ? getCachedProductDetail(id) : null;
 
   const [product, setProduct] = useState(() => initialCache?.product || null);
+  const [notFound, setNotFound] = useState(false);
   const [relatedProducts, setRelatedProducts] = useState(() => initialCache?.relatedProducts || []);
   const [relatedLoaded, setRelatedLoaded] = useState(() => Boolean(initialCache?.relatedLoaded));
   const [relatedVisibleCount, setRelatedVisibleCount] = useState(() => {
@@ -166,12 +167,19 @@ const ProductDetail = () => {
       } catch {}
     }
 
+    setNotFound(false);
+    const cleanId = stripTrailingPunctuation(id);
+
     const loadProduct = async () => {
       try {
+        if (!cleanId) {
+          if (!cancelled) setNotFound(true);
+          return;
+        }
         // Consume early <head> guest prefetch when available to break HTML -> JS -> API waterfall
         let data = null;
         const prefetch = typeof window !== 'undefined' ? window.__PG_PRODUCT_PREFETCH__ : null;
-        if (prefetch && prefetch.key === id && prefetch.promise) {
+        if (prefetch && (prefetch.key === cleanId || prefetch.key === id) && prefetch.promise) {
           try {
             data = await prefetch.promise;
           } catch {
@@ -182,18 +190,30 @@ const ProductDetail = () => {
         }
 
         if (!data || !data._id) {
-          const res = await api.get(`/products/${encodeURIComponent(id)}`);
+          const res = await api.get(`/products/${encodeURIComponent(cleanId)}`);
           data = res.data;
         }
 
         if (cancelled) return;
+        if (!data || !data._id) {
+          setNotFound(true);
+          return;
+        }
         setProduct(data);
-        const slugKey = data?.name ? slugify(data.name) : null;
-        setCachedProductDetail([id, data?._id, slugKey], { product: data });
+        const slugKey = (data?.slug && String(data.slug).trim()) || (data?.name ? slugify(data.name) : null);
+        setCachedProductDetail([id, cleanId, data?._id, slugKey], { product: data });
+        if (typeof document !== 'undefined' && data?.name) {
+          document.title = `${formatProductName(data.name)} | PrettyGlitz`;
+        }
 
-        // If accessed via MongoDB ObjectId, smoothly update the URL to friendly product slug
-        if (slugKey && /^[0-9a-fA-F]{24}$/.test(id)) {
-          window.history.replaceState(null, '', `/product/${slugKey}`);
+        // Normalize /products/:id, trailing punctuation, or ObjectId URLs cleanly to /product/<slug>
+        if (
+          slugKey &&
+          (/^[0-9a-fA-F]{24}$/.test(cleanId) ||
+            id !== cleanId ||
+            window.location.pathname.startsWith('/products/'))
+        ) {
+          window.history.replaceState(window.history.state, '', `/product/${slugKey}`);
         }
 
         // Keep color and size initially unselected on fresh load without clearing active warm selections
@@ -209,7 +229,10 @@ const ProductDetail = () => {
           setSelectedPieceCount(sorted[0]);
         }
       } catch (err) {
-        if (!cancelled) console.error(err);
+        if (!cancelled) {
+          console.error(err);
+          setNotFound(true);
+        }
       }
     };
 
@@ -238,9 +261,11 @@ const ProductDetail = () => {
       if (fetched || cancelled) return;
       fetched = true;
       try {
-        const rel = await api.get(`/products?category=${encodeURIComponent(currentCategory)}`);
+        const rel = await api.get(`/products?category=${encodeURIComponent(currentCategory)}&activeOnly=true`);
         if (cancelled) return;
-        const filteredRelated = (rel.data || []).filter((p) => p._id !== currentProductId && p.isActive !== false);
+        const filteredRelated = sortWithInStockFirst(
+          (rel.data || []).filter((p) => p._id !== currentProductId && p.isActive !== false)
+        );
         setRelatedProducts(filteredRelated);
         setCachedProductDetail([id, currentProductId, product?.name ? slugify(product.name) : null], {
           relatedProducts: filteredRelated,
@@ -291,13 +316,16 @@ const ProductDetail = () => {
       if (fetched || cancelled) return;
       fetched = true;
       try {
-        const allRes = await api.get('/products');
+        const allRes = await api.get('/products?activeOnly=true');
         if (cancelled) return;
         const grouped = {};
         (allRes.data || []).forEach((p) => {
           if (!p.category || p.category === currentCategory || p._id === currentProductId || p.isActive === false) return;
           if (!grouped[p.category]) grouped[p.category] = [];
           grouped[p.category].push(p);
+        });
+        Object.keys(grouped).forEach((catKey) => {
+          grouped[catKey] = sortWithInStockFirst(grouped[catKey]);
         });
         setProductsByCategory(grouped);
         setCachedProductDetail([id, currentProductId, product?.name ? slugify(product.name) : null], {
@@ -539,8 +567,11 @@ const ProductDetail = () => {
 
   // General-Purpose Product Sharing with Web Share API and silent AbortError handling
   const handleShare = async () => {
-    const slug = slugify(product?.name);
-    const friendlyUrl = slug ? `${window.location.origin}/product/${slug}` : window.location.href;
+    const slug = (product?.slug && String(product.slug).trim()) || slugify(product?.name);
+    const canonicalOrigin = getCanonicalOrigin();
+    const friendlyUrl = slug
+      ? `${canonicalOrigin}/product/${slug}`
+      : `${canonicalOrigin}${window.location.pathname}`;
     const formattedName = formatProductName(product?.name);
     const shareData = {
       title: `${formattedName} | PrettyGlitz`,
@@ -597,6 +628,60 @@ const ProductDetail = () => {
   };
 
   if (!product) {
+    if (notFound) {
+      return (
+        <div
+          style={{
+            minHeight: '72vh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '48px 20px',
+            textAlign: 'center',
+            gap: 14,
+          }}
+        >
+          <h1
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 'clamp(1.6rem, 3vw, 2.2rem)',
+              fontWeight: 700,
+              color: 'var(--text)',
+              margin: 0,
+            }}
+          >
+            Product Not Found
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', maxWidth: 420, margin: 0 }}>
+            This jewellery piece may have been moved or is no longer available in our collection.
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+            <Link
+              to="/categories"
+              className="product-add-cart-btn"
+              style={{ textDecoration: 'none', padding: '12px 24px', width: 'auto' }}
+            >
+              Browse Collections
+            </Link>
+            <Link
+              to="/"
+              style={{
+                padding: '12px 22px',
+                borderRadius: 12,
+                border: '1px solid var(--border)',
+                color: 'var(--text)',
+                textDecoration: 'none',
+                fontWeight: 600,
+                fontSize: '0.9rem',
+              }}
+            >
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      );
+    }
     if (hasRestoreTarget) {
       return (
         <div

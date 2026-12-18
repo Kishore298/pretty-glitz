@@ -5,6 +5,7 @@ import api from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
 import { motion } from 'framer-motion';
+import { sortWithInStockFirst } from '../utils/stockValidator';
 
 
 const Offers = () => {
@@ -29,7 +30,7 @@ const Offers = () => {
     setLoading(true);
     try {
       const { data } = await api.get('/products?isOffer=true&activeOnly=true');
-      setProducts(data);
+      setProducts(sortWithInStockFirst(data));
     } catch (err) {
       console.error(err);
     }

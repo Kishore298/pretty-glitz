@@ -234,6 +234,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
 
     const trimmedCat = (formData.category || '').trim();
     const isDesignerGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(trimmedCat);
+    const isJumkhas = /^jh?umkhas?$/i.test(trimmedCat);
     const isArtificialFlowers = /^artificial\s+flowers$/i.test(trimmedCat);
 
     // Mandatory subcategory check for Designer Glass Bangles and Artificial Flowers
@@ -245,8 +246,8 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
       return;
     }
 
-    // If Designer Glass Bangles, perform comprehensive variation validation
-    if (isDesignerGlassBangles) {
+    // Perform comprehensive colour variation validation (Designer Glass Bangles & Jumkhas with colors)
+    if (isDesignerGlassBangles || isJumkhas) {
       const variants = formData.colorVariants || [];
       if (variants.length > 0) {
         // 1. Check for empty colour names
@@ -269,18 +270,20 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
           nameSet.add(lower);
         }
 
-        // 3. Validate size labels & stock quantities
-        for (const c of variants) {
-          for (const s of c.sizes || []) {
-            if (!s.size || !s.size.trim()) {
-              setError(`Please provide a size label for all sizes in "${c.colorName}".`);
-              setSaving(false);
-              return;
-            }
-            if ((s.stockCount ?? 0) < 0) {
-              setError(`Stock quantity cannot be negative for size "${s.size}" in "${c.colorName}".`);
-              setSaving(false);
-              return;
+        // 3. Validate size labels & stock quantities (Bangles only; Jumkhas has no size variants)
+        if (isDesignerGlassBangles) {
+          for (const c of variants) {
+            for (const s of c.sizes || []) {
+              if (!s.size || !s.size.trim()) {
+                setError(`Please provide a size label for all sizes in "${c.colorName}".`);
+                setSaving(false);
+                return;
+              }
+              if ((s.stockCount ?? 0) < 0) {
+                setError(`Stock quantity cannot be negative for size "${s.size}" in "${c.colorName}".`);
+                setSaving(false);
+                return;
+              }
             }
           }
         }
@@ -657,10 +660,12 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                 </div>
               </div>
 
-              {/* TIER 1: Colour Variations & Size-Wise Stock for Designer Glass Bangles */}
-              {/^(designer\s+)?glass\s+bangles$/i.test(formData.category || '') && (
+              {/* TIER 1: Colour Variations (Designer Glass Bangles with sizes, Jumkhas without sizes) */}
+              {(/^(designer\s+)?glass\s+bangles$/i.test((formData.category || '').trim()) ||
+                /^jh?umkhas?$/i.test((formData.category || '').trim())) && (
                 <BangleVariationManager
                   colorVariants={formData.colorVariants || []}
+                  allowSizes={/^(designer\s+)?glass\s+bangles$/i.test((formData.category || '').trim())}
                   onChange={(newVariants) =>
                     setFormData((prev) => ({ ...prev, colorVariants: newVariants }))
                   }
@@ -672,6 +677,8 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
               {(() => {
                 const catTrimmed = (formData.category || '').trim();
                 const isGlassBangles = /^(designer\s+)?glass\s+bangles$/i.test(catTrimmed);
+                const isJumkhas = /^jh?umkhas?$/i.test(catTrimmed);
+                const hasColorVariantsAdded = Array.isArray(formData.colorVariants) && formData.colorVariants.length > 0;
                 const isOtherBangles = !isGlassBangles && catTrimmed.toLowerCase().includes('bangle');
                 const isKidsCollection = /kids/i.test(catTrimmed);
                 const isArtificialFlowers = /^artificial\s+flowers$/i.test(catTrimmed);
@@ -802,7 +809,7 @@ const AddEditProductModal = ({ isOpen, onClose, productId, onSuccess, isOfferPre
                   );
                 }
 
-                if (!isGlassBangles) {
+                if (!isGlassBangles && !(isJumkhas && hasColorVariantsAdded)) {
                   return (
                     <div className="admin-form-section" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                       <div style={{ minWidth: 0, flex: '1 1 220px' }}>

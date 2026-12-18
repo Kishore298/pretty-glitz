@@ -7,6 +7,14 @@ Options -MultiViews -Indexes
   RewriteEngine On
   RewriteBase /
 
+  # Enforce non-www canonical domain (https://prettyglitz.in)
+  RewriteCond %{HTTP_HOST} ^www\.prettyglitz\.in$ [NC]
+  RewriteRule ^ https://prettyglitz.in%{REQUEST_URI} [L,R=301]
+
+  # Serve dynamic Open Graph previews (product photo, title & canonical URL) to social crawlers
+  RewriteCond %{HTTP_USER_AGENT} (WhatsApp|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|Applebot) [NC]
+  RewriteRule ^products?/([^/?#]+?)[.,!?;:]*$ https://api.prettyglitz.in/api/products/og/$1 [R=302,L]
+
   # Optional: Force HTTPS (Cloudflare / reverse-proxy safe — uncomment in production if needed)
   # RewriteCond %{HTTPS} !=on
   # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]

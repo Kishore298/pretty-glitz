@@ -36,10 +36,10 @@ const navGroups = [
   {
     label: 'Catalog & Inventory',
     items: [
-      { to: '/inventory', label: 'Inventory Hub', Icon: Boxes },
-      { to: '/products', label: 'Products & Sequencing', Icon: Gem },
       { to: '/categories', label: 'Categories', Icon: Layers },
       { to: '/subcategories', label: 'Collection Subcategories', Icon: Layers },
+      { to: '/products', label: 'Products & Sequencing', Icon: Gem },
+      { to: '/inventory', label: 'Inventory Hub', Icon: Boxes },
     ]
   },
   {

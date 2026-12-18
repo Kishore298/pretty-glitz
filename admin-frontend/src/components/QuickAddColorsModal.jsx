@@ -12,6 +12,7 @@ const QuickAddColorsModal = ({
   onClose,
   existingColorNames = [],
   onGenerate,
+  allowSizes = true,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedColors, setSelectedColors] = useState([]);
@@ -104,8 +105,8 @@ const QuickAddColorsModal = ({
   };
 
   const handleGenerate = () => {
-    if (selectedColors.length === 0 || selectedSizes.length === 0) return;
-    onGenerate(selectedColors, selectedSizes);
+    if (selectedColors.length === 0 || (allowSizes && selectedSizes.length === 0)) return;
+    onGenerate(selectedColors, allowSizes ? selectedSizes : []);
     onClose();
   };
 
@@ -180,7 +181,9 @@ const QuickAddColorsModal = ({
                   color: 'var(--text-muted, #9CA3AF)',
                 }}
               >
-                1. Select colors from palette &bull; 2. Choose common sizes &bull; 3. Generate cards together
+                {allowSizes
+                  ? '1. Select colors from palette • 2. Choose common sizes • 3. Generate cards together'
+                  : '1. Select colors from palette • 2. Generate colour cards together (no sizes required)'}
               </p>
             </div>
             <button
@@ -444,6 +447,7 @@ const QuickAddColorsModal = ({
             </div>
 
             {/* Step 2: Common Sizes Selection */}
+            {allowSizes && (
             <div
               style={{
                 background: 'rgba(201, 168, 76, 0.04)',
@@ -550,6 +554,7 @@ const QuickAddColorsModal = ({
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Footer Actions */}
@@ -571,8 +576,12 @@ const QuickAddColorsModal = ({
                 </span>
               ) : (
                 <span>
-                  Ready to generate <strong style={{ color: '#FFF' }}>{selectedColors.length}</strong> colourways with{' '}
-                  <strong style={{ color: '#FFF' }}>{selectedSizes.length}</strong> sizes each.
+                  Ready to generate <strong style={{ color: '#FFF' }}>{selectedColors.length}</strong> colourways
+                  {allowSizes ? (
+                    <> with <strong style={{ color: '#FFF' }}>{selectedSizes.length}</strong> sizes each.</>
+                  ) : (
+                    <>.</>
+                  )}
                 </span>
               )}
             </div>
@@ -588,15 +597,15 @@ const QuickAddColorsModal = ({
               </button>
               <button
                 type="button"
-                disabled={selectedColors.length === 0 || selectedSizes.length === 0}
+                disabled={selectedColors.length === 0 || (allowSizes && selectedSizes.length === 0)}
                 onClick={handleGenerate}
                 className="btn-primary"
                 style={{
                   padding: '8px 20px',
                   fontSize: '0.82rem',
                   gap: 8,
-                  opacity: selectedColors.length === 0 || selectedSizes.length === 0 ? 0.5 : 1,
-                  cursor: selectedColors.length === 0 || selectedSizes.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: selectedColors.length === 0 || (allowSizes && selectedSizes.length === 0) ? 0.5 : 1,
+                  cursor: selectedColors.length === 0 || (allowSizes && selectedSizes.length === 0) ? 'not-allowed' : 'pointer',
                 }}
               >
                 <Sparkles size={15} /> Generate {selectedColors.length} Colourways

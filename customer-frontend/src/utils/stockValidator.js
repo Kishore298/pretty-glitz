@@ -182,7 +182,26 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
       };
     }
 
-    // Color variant with no sizes
+    // Color variant with no sizes (e.g. Jumkhas color variants)
+    if (colorObj.inStock === false) {
+      return {
+        isAvailable: false,
+        isStockTracked: typeof colorObj.stockCount === 'number',
+        availableStock: 0,
+        reason: `${colorObj.colorName || 'Selected colour'} is out of stock`,
+      };
+    }
+
+    if (typeof colorObj.stockCount === 'number') {
+      const available = Math.max(0, colorObj.stockCount);
+      return {
+        isAvailable: available > 0,
+        isStockTracked: true,
+        availableStock: available,
+        reason: available > 0 ? '' : `${colorObj.colorName || 'Selected colour'} is sold out`,
+      };
+    }
+
     return {
       isAvailable: true,
       isStockTracked: false,
@@ -262,4 +281,21 @@ export const resolveStock = (product, size = null, colorVariant = null) => {
     availableStock: Infinity,
     reason: '',
   };
+};
+
+/**
+ * Partitions products so in-stock items stay in their existing display order first,
+ * followed by out-of-stock items in their existing display order at the bottom.
+ */
+export const sortWithInStockFirst = (products = []) => {
+  const inStockList = [];
+  const outOfStockList = [];
+  (Array.isArray(products) ? products : []).forEach((prod) => {
+    if (resolveStock(prod).isAvailable) {
+      inStockList.push(prod);
+    } else {
+      outOfStockList.push(prod);
+    }
+  });
+  return [...inStockList, ...outOfStockList];
 };

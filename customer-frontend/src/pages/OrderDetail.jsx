@@ -438,9 +438,9 @@ const OrderDetail = () => {
                     <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       {order.courierPartner || 'ST Courier'} Tracking ID
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 1, flexWrap: 'wrap' }}>
                       <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)' }}>
-                        {order.trackingId}
+                        AWB: {order.trackingId}
                       </span>
                       <button
                         type="button"
@@ -460,13 +460,17 @@ const OrderDetail = () => {
                         }}
                       >
                         {copiedTracking ? <Check size={11} /> : <Copy size={11} />}
-                        {copiedTracking ? 'Copied' : 'Copy'}
+                        {copiedTracking ? 'Copied' : 'Copy AWB'}
                       </button>
                     </div>
                   </div>
                 </div>
                 <a
-                  href={order.trackingUrl || `https://stcourier.com/track?tracking_no=${encodeURIComponent(order.trackingId)}`}
+                  href={
+                    order.courierPartner?.toLowerCase().includes('blue')
+                      ? `https://www.bluedart.com/tracking?trackNo=${encodeURIComponent(order.trackingId)}`
+                      : 'https://stcourier.com/track/shipment'
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{

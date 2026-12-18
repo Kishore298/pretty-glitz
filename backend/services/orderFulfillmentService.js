@@ -149,6 +149,7 @@ const resolveAuthoritativeCart = async (rawItems = [], { shippingRupees = 0, shi
         }
       } else {
         stockBucketKey = `${productId}::${colorVar._id.toString()}::NOSIZE`;
+        stockLimit = typeof colorVar.stockCount === 'number' ? colorVar.stockCount : null;
         stockLabel = `"${prodDoc.name}" (${colorVar.colorName})`;
       }
     } else if (Array.isArray(prodDoc.sizes) && prodDoc.sizes.length > 0) {
@@ -262,6 +263,12 @@ const checkAndUpdateOutOfStock = async (productId) => {
             modified = true;
           } else if (!anySizeInStock && cVar.inStock) {
             cVar.inStock = false;
+            modified = true;
+          }
+        } else if (typeof cVar.stockCount === 'number') {
+          const shouldBeInStock = cVar.stockCount > 0;
+          if (cVar.inStock !== shouldBeInStock) {
+            cVar.inStock = shouldBeInStock;
             modified = true;
           }
         }
@@ -509,6 +516,70 @@ const summarizeGatewayPayload = (payload) => {
             productId: item.product,
             colorVariantId: item.colorVariantId,
             sizeVariantId: item.sizeVariantId,
+            quantity: item.quantity,
+          });
+        }
+      } else if (item.colorVariantId) {
+        const colorVar = prodDoc.colorVariants?.id?.(item.colorVariantId) ||
+          prodDoc.colorVariants?.find((c) => c._id?.toString() === item.colorVariantId.toString());
+
+        if (!colorVar || colorVar.inStock === false) {
+          const stockErr = new Error(`"${item.name}" (${item.colorName || ''}) sold out during payment.`);
+          stockErr.code = 'INSUFFICIENT_STOCK';
+          throw stockErr;
+        }
+
+        if (typeof colorVar.stockCount === 'number') {
+          const stockQuery = {
+            _id: item.product,
+            colorVariants: {
+              $elemMatch: {
+                _id: item.colorVariantId,
+                inStock: true,
+                stockCount: { $gte: item.quantity },
+              },
+            },
+          };
+          const stockUpdate = {
+            $inc: {
+              'colorVariants.$[c].stockCount': -item.quantity,
+              stockVersion: 1,
+            },
+          };
+          const options = {
+            arrayFilters: [{ 'c._id': item.colorVariantId }],
+            ...(useTransaction && session ? { session } : {}),
+          };
+          const updateRes = await Product.updateOne(stockQuery, stockUpdate, options);
+          if (updateRes.modifiedCount === 0) {
+            const stockErr = new Error(`"${item.name}" (${item.colorName || colorVar.colorName}) just sold out.`);
+            stockErr.code = 'INSUFFICIENT_STOCK';
+            throw stockErr;
+          }
+
+          await new InventoryLog({
+            productId: item.product,
+            productName: item.name,
+            category: prodDoc.category || 'Jumkhas',
+            variantType: 'COLOR_ONLY',
+            colorVariantId: item.colorVariantId,
+            colorName: item.colorName || colorVar.colorName,
+            previousStock: colorVar.stockCount,
+            updatedStock: colorVar.stockCount - item.quantity,
+            quantityChanged: -item.quantity,
+            operation: 'ORDER_DEDUCTION',
+            source: 'ORDER_DEDUCTION',
+            reason: `Paid Order #${orderId}`,
+            referenceId: orderId,
+            adminUsername: 'System',
+          })
+            .save(useTransaction && session ? { session } : {})
+            .catch(() => {});
+
+          deductedItemsLog.push({
+            type: 'colorOnlyVariant',
+            productId: item.product,
+            colorVariantId: item.colorVariantId,
             quantity: item.quantity,
           });
         }
@@ -802,6 +873,12 @@ const summarizeGatewayPayload = (payload) => {
             { _id: d.productId },
             { $inc: { 'colorVariants.$[c].sizes.$[s].stockCount': d.quantity } },
             { arrayFilters: [{ 'c._id': d.colorVariantId }, { 's._id': d.sizeVariantId }] }
+          ).catch(() => {});
+        } else if (d.type === 'colorOnlyVariant') {
+          await Product.updateOne(
+            { _id: d.productId },
+            { $inc: { 'colorVariants.$[c].stockCount': d.quantity } },
+            { arrayFilters: [{ 'c._id': d.colorVariantId }] }
           ).catch(() => {});
         } else if (d.type === 'sizeStock') {
           await Product.updateOne(

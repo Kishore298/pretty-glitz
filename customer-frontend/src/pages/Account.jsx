@@ -847,9 +847,9 @@ const Account = () => {
                                 <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
                                   {ord.courierPartner || 'ST Courier'}
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 1, flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'monospace' }}>
-                                    {ord.trackingId}
+                                    AWB: {ord.trackingId}
                                   </span>
                                   <button
                                     type="button"
@@ -857,7 +857,7 @@ const Account = () => {
                                       e.stopPropagation();
                                       handleCopyTracking(ord.trackingId);
                                     }}
-                                    title="Copy Tracking ID"
+                                    title="Copy AWB Number"
                                     style={{
                                       background: copiedId === ord.trackingId ? 'rgba(16, 185, 129, 0.15)' : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'),
                                       border: `1px solid ${copiedId === ord.trackingId ? '#10B981' : 'var(--border)'}`,
@@ -878,7 +878,7 @@ const Account = () => {
                                       </>
                                     ) : (
                                       <>
-                                        <Copy size={10} /> Copy
+                                        <Copy size={10} /> Copy AWB
                                       </>
                                     )}
                                   </button>
@@ -887,7 +887,11 @@ const Account = () => {
                             </div>
 
                             <a
-                              href={`https://stcourier.com/track?tracking_no=${encodeURIComponent(ord.trackingId)}`}
+                              href={
+                                ord.courierPartner?.toLowerCase().includes('blue')
+                                  ? `https://www.bluedart.com/tracking?trackNo=${encodeURIComponent(ord.trackingId)}`
+                                  : 'https://stcourier.com/track/shipment'
+                              }
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}

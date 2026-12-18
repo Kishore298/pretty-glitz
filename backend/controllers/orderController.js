@@ -199,11 +199,7 @@ const getMyOrderById = async (req, res) => {
         totalAmount: order.totalAmount,
         trackingId: order.trackingId || '',
         courierPartner: order.courierPartner || 'ST Courier',
-        trackingUrl: order.trackingId
-          ? (order.courierPartner?.toLowerCase().includes('blue')
-              ? `https://www.bluedart.com/tracking?trackNo=${order.trackingId}`
-              : `https://stcourier.com/track?tracking_no=${order.trackingId}`)
-          : '',
+        trackingUrl: resolveTrackingUrl(order.courierPartner, order.trackingId),
         confirmedAt: order.confirmedAt || null,
         processingAt: order.processingAt || null,
         dispatchedAt: order.dispatchedAt || null,
@@ -242,6 +238,17 @@ const trackOrderPublic = async (req, res) => {
 };
 
 // Helper: Automatically check stock levels and toggle inStock to false if 0
+const ST_COURIER_TRACK_URL = 'https://stcourier.com/track/shipment';
+
+const resolveTrackingUrl = (courierPartner = 'ST Courier', trackingId = '') => {
+  const cleanId = String(trackingId || '').trim();
+  if (!cleanId) return '';
+  if (String(courierPartner || '').toLowerCase().includes('blue')) {
+    return `https://www.bluedart.com/tracking?trackNo=${encodeURIComponent(cleanId)}`;
+  }
+  return ST_COURIER_TRACK_URL;
+};
+
 const checkAndUpdateOutOfStock = async (productId) => {
   try {
     const product = await Product.findById(productId);
@@ -263,6 +270,12 @@ const checkAndUpdateOutOfStock = async (productId) => {
           });
           if (!anySizeInStock && cVar.inStock) {
             cVar.inStock = false;
+            modified = true;
+          }
+        } else if (typeof cVar.stockCount === 'number') {
+          const shouldBeInStock = cVar.stockCount > 0;
+          if (cVar.inStock !== shouldBeInStock) {
+            cVar.inStock = shouldBeInStock;
             modified = true;
           }
         }
@@ -511,7 +524,7 @@ const updateOrderStatus = async (req, res) => {
             orderId: order.orderId,
             status: order.status,
             trackingId: order.trackingId,
-            trackingUrl: order.trackingId ? `https://stcourier.com/track?tracking_no=${order.trackingId}` : '',
+            trackingUrl: resolveTrackingUrl(order.courierPartner, order.trackingId),
           },
           read: false,
         }).catch(() => {});

@@ -68,6 +68,7 @@ const AdminDropdown = ({
         minWidth: 0,
         maxWidth: '100%',
         userSelect: 'none',
+        zIndex: isOpen ? 9999 : 'auto',
         ...style,
       }}
     >
@@ -134,7 +135,7 @@ const AdminDropdown = ({
               minWidth: '100%',
               width: 'max-content',
               maxWidth: 320,
-              maxHeight: 280,
+              maxHeight: 220,
               overflowY: 'auto',
               background: '#161424',
               border: '1px solid rgba(201, 168, 76, 0.32)',

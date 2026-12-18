@@ -4,6 +4,8 @@ const {
   createProduct,
   getProducts,
   getProductById,
+  getProductOgHtml,
+  getProductOgImage,
   updateProduct,
   deleteProduct,
   reorderProducts,
@@ -13,6 +15,9 @@ const { protectAdmin } = require('../middleware/authMiddleware');
 router.route('/')
   .post(protectAdmin, createProduct)
   .get(getProducts);
+
+router.get('/og/:id', getProductOgHtml);
+router.get('/og-image/:id', getProductOgImage);
 
 router.route('/reorder')
   .put(protectAdmin, reorderProducts);

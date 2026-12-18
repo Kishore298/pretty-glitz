@@ -19,6 +19,7 @@ import { optimizeImageUrl, getResponsiveImageSrcSet } from '../utils/cloudinary'
 import logoImg from '../assets/pretty-glitz-logo.webp';
 import HeroBannerCarousel from '../components/HeroBannerCarousel';
 import ExclusiveOffersBanner from '../components/ExclusiveOffersBanner';
+import { sortWithInStockFirst } from '../utils/stockValidator';
 
 const getCenteredBestsellerScrollLeft = (viewport, cardEl) => {
   if (!viewport || !cardEl) return 0;
@@ -183,12 +184,12 @@ const Home = () => {
     try {
       const { data } = await api.get('/products?isBestseller=true&activeOnly=true');
       if (Array.isArray(data) && data.length > 0) {
-        setBestsellers(data);
+        setBestsellers(sortWithInStockFirst(data));
       } else {
         // Fallback to active products if none are explicitly tagged as bestseller
         const fallback = await api.get('/products?activeOnly=true');
         if (Array.isArray(fallback.data) && fallback.data.length > 0) {
-          setBestsellers(fallback.data.slice(0, 8));
+          setBestsellers(sortWithInStockFirst(fallback.data).slice(0, 8));
         } else {
           setBestsellers([]);
         }
@@ -198,7 +199,7 @@ const Home = () => {
       try {
         const fallback = await api.get('/products?activeOnly=true');
         if (Array.isArray(fallback.data)) {
-          setBestsellers(fallback.data.slice(0, 8));
+          setBestsellers(sortWithInStockFirst(fallback.data).slice(0, 8));
         }
       } catch (fallbackErr) {
         setBestsellers([]);
@@ -212,7 +213,7 @@ const Home = () => {
     setLoadingOffers(true);
     try {
       const { data } = await api.get('/products?isOffer=true&activeOnly=true');
-      setOffers(Array.isArray(data) ? data.slice(0, 4) : []);
+      setOffers(Array.isArray(data) ? sortWithInStockFirst(data).slice(0, 4) : []);
     } catch (err) {
       console.error(err);
     } finally {

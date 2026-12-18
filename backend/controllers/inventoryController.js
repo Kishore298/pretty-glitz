@@ -294,6 +294,23 @@ const exportInventory = async (req, res) => {
                 'Status': prod.isActive ? (s.stockCount <= 0 ? 'Out of Stock' : (s.stockCount <= threshold ? 'Low Stock' : 'In Stock')) : 'Inactive',
               });
             });
+          } else {
+            const isTracked = typeof cVar.stockCount === 'number';
+            rows.push({
+              'Product ID': prod._id.toString(),
+              'Product Name': prod.name,
+              'Category': prod.category,
+              'Subcategory': subcatName,
+              'Variant Type': 'COLOR_ONLY',
+              'Color': cVar.colorName,
+              'Size': 'N/A',
+              'Current Stock': isTracked ? cVar.stockCount : 'Untracked',
+              'Tracked': isTracked ? 'YES' : 'NO',
+              'In Stock Flag': cVar.inStock ? 'YES' : 'NO',
+              'Low Stock Threshold': threshold,
+              'Stock Version': prod.stockVersion || 1,
+              'Status': prod.isActive ? (!cVar.inStock || cVar.stockCount === 0 ? 'Out of Stock' : (isTracked && cVar.stockCount <= threshold ? 'Low Stock' : 'In Stock')) : 'Inactive',
+            });
           }
         });
       } else if (tier === 'TIER_2_SIZE') {

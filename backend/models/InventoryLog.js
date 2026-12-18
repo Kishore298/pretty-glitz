@@ -25,7 +25,7 @@ const inventoryLogSchema = new mongoose.Schema(
 
     variantType: {
       type: String,
-      enum: ['SIMPLE', 'SIZE', 'COLOR_SIZE'],
+      enum: ['SIMPLE', 'SIZE', 'COLOR_SIZE', 'COLOR_ONLY'],
       required: true,
     },
     colorVariantId: {

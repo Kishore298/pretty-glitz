@@ -44,6 +44,11 @@ const colorVariantSchema = new mongoose.Schema(
       },
     ],
     sizes: [colorVariantSizeSchema],
+    stockCount: {
+      type: Number,
+      default: null, // Optional tracked stock count for size-less color variants (e.g. Jumkhas)
+      min: 0,
+    },
     inStock: {
       type: Boolean,
       default: true,

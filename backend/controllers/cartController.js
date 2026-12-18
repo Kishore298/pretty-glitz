@@ -105,11 +105,16 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
       );
     }
     if (!colorVar && !colorVariantId && !colorName) {
+      const isColorOnlyAvail = (c) =>
+        Boolean(c) &&
+        c.inStock !== false &&
+        (Array.isArray(c.sizes) && c.sizes.length > 0
+          ? c.sizes.some(isSizeAvailable)
+          : (typeof c.stockCount !== 'number' || c.stockCount > 0));
       const def = product.colorVariants.find((c) => c.isDefault);
-      const hasDefStock = def && def.inStock !== false && (!def.sizes?.length || def.sizes.some(isSizeAvailable));
-      colorVar = hasDefStock
+      colorVar = isColorOnlyAvail(def)
         ? def
-        : product.colorVariants.find((c) => c.inStock !== false && (!c.sizes?.length || c.sizes.some(isSizeAvailable))) || def || product.colorVariants[0];
+        : product.colorVariants.find(isColorOnlyAvail) || def || product.colorVariants[0];
     }
 
     if (!colorVar) {
@@ -147,9 +152,28 @@ const validateStock = (product, requestedQty = 1, colorVariantId = null, sizeVar
       };
     }
 
-    // Color variant with no specific size matched
+    // Color variant with no nested sizes (e.g. Jumkhas color variants)
     if (Array.isArray(colorVar.sizes) && colorVar.sizes.length > 0 && !colorHasInStockSize) {
       return { ok: false, reason: `Colour variant "${colorVar.colorName}" is currently out of stock.` };
+    }
+    if (!Array.isArray(colorVar.sizes) || colorVar.sizes.length === 0) {
+      if (colorVar.inStock === false || (typeof colorVar.stockCount === 'number' && colorVar.stockCount <= 0)) {
+        return { ok: false, reason: `Colour variant "${colorVar.colorName}" is currently out of stock.` };
+      }
+      if (typeof colorVar.stockCount === 'number') {
+        const available = colorVar.stockCount;
+        const allowed = Math.min(requestedQty, available);
+        return {
+          ok: true,
+          availableStock: available,
+          allowedQty: allowed,
+          colorVariantId: colorVar._id,
+          colorName: colorVar.colorName,
+          sizeVariantId: null,
+          size: size || null,
+          price: product.price,
+        };
+      }
     }
     return {
       ok: true,

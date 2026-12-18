@@ -20,7 +20,7 @@ import { isSizeRowAvailable } from '../utils/stockValidator';
 import { useWishlist } from '../context/WishlistContext';
 import { useTheme } from '../context/ThemeContext';
 import { sortSizesAscending, getBangleSizeParts } from '../utils/sizeHelper';
-import { getProductUrl } from '../utils/urlHelper';
+import { getProductUrl, getCanonicalOrigin } from '../utils/urlHelper';
 import { formatProductName, formatPackagingLabel } from '../utils/formatHelper';
 import ProductDescriptionDisplay from './ProductDescriptionDisplay';
 import BangleSizeChartModal from './BangleSizeChartModal';
@@ -242,7 +242,7 @@ const CollectionProductDetailCard = ({ product, isLast = false }) => {
   const handleThumbnailClick = navigateToImageIndex;
 
   const handleShare = async () => {
-    const shareUrl = `${window.location.origin}${getProductUrl(product)}`;
+    const shareUrl = `${getCanonicalOrigin()}${getProductUrl(product)}`;
     if (navigator.share) {
       try {
         await navigator.share({

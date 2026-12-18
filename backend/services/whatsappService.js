@@ -1,6 +1,7 @@
 const https = require('https');
 const { generateOrderInvoicePdf } = require('./pdfInvoiceService');
 const { toWhatsAppDigits, formatDisplayPhone } = require('../utils/phoneHelper');
+const { stripWwwFromOrigin } = require('../utils/slugHelper');
 
 /**
  * Retrieves the business support WhatsApp number configured in the environment.
@@ -448,7 +449,7 @@ const sendOrderConfirmation = async (order) => {
       )
     : null;
 
-  const appBase = (process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
+  const appBase = stripWwwFromOrigin(process.env.CUSTOMER_APP_URL || 'https://prettyglitz.in');
 
   const text =
     `Hi *${customerName}*, Your order is confirmed and we are preparing your order for dispatch.\n\n` +
@@ -550,7 +551,7 @@ const sendAdminNewOrderAlert = async (order) => {
         )
       : null;
 
-  const adminBase = (process.env.ADMIN_APP_URL || process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
+  const adminBase = stripWwwFromOrigin(process.env.ADMIN_APP_URL || process.env.CUSTOMER_APP_URL || 'https://prettyglitz.in');
   const fallbackText =
     `🛍️ *New Paid Order Received*\n\n` +
     `• *Order ID:* #${order.orderId}\n` +
@@ -642,7 +643,7 @@ const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
       )
     : null;
 
-  const trackBase = (process.env.CUSTOMER_APP_URL || 'https://www.prettyglitz.in').replace(/\/$/, '');
+  const trackBase = stripWwwFromOrigin(process.env.CUSTOMER_APP_URL || 'https://prettyglitz.in');
   const text =
     `Hi *${customerName}*, there is an update on your order.\n\n` +
     `• *Order ID:* #${order.orderId}\n` +

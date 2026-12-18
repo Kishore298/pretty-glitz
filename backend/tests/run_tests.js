@@ -42,6 +42,20 @@ const {
   formatDisplayPhone,
 } = require('../utils/phoneHelper');
 
+const {
+  slugify,
+  stripTrailingPunctuation,
+  getCanonicalProductSlug,
+  stripWwwFromOrigin,
+} = require('../utils/slugHelper');
+
+const {
+  sanitizeColorVariants,
+  buildOgHtml,
+  isProductAvailableForStorefront,
+  partitionInStockFirst,
+} = require('../controllers/productController');
+
 const runTests = async () => {
   console.log('Running PrettyGlitz backend media storage & migration tests...');
 
@@ -337,7 +351,70 @@ const runTests = async () => {
   assert.ok(blockedBody?.retryAfter > 0);
   assert.strictEqual(typeof otpVerifyPhoneLimiter, 'function');
 
-  console.log('All backend tests (media storage, migration, pincode & bulk shipping, DB TTL schemas, category helpers, and international phone/country helpers) passed!');
+  // 11. Slug normalization (dots in names like "raindrops 2.4 combo"), trailing punctuation, non-www origin, OG HTML & Jumkhas color-only sanitization
+  assert.strictEqual(slugify('raindrops 2.4 combo'), 'raindrops-24-combo');
+  assert.strictEqual(stripTrailingPunctuation('kanmani-bangles.'), 'kanmani-bangles');
+  assert.strictEqual(stripTrailingPunctuation('kanmani-bangles...?!'), 'kanmani-bangles');
+  assert.strictEqual(getCanonicalProductSlug({ name: 'raindrops 2.4 combo' }), 'raindrops-24-combo');
+  assert.strictEqual(stripWwwFromOrigin('https://www.prettyglitz.in/'), 'https://prettyglitz.in');
+  assert.strictEqual(stripWwwFromOrigin('https://prettyglitz.in'), 'https://prettyglitz.in');
+
+  const ogHtml = buildOgHtml({
+    title: 'Kanmani Bangles | PrettyGlitz',
+    description: 'Handcrafted <script>bangles</script>',
+    canonicalUrl: 'https://prettyglitz.in/product/kanmani-bangles',
+    imageUrl: 'https://api.prettyglitz.in/api/products/og-image/kanmani-bangles.jpg',
+    price: 259,
+  });
+  assert.ok(ogHtml.includes('property="og:url" content="https://prettyglitz.in/product/kanmani-bangles"'));
+  assert.ok(ogHtml.includes('property="og:image" content="https://api.prettyglitz.in/api/products/og-image/kanmani-bangles.jpg"'));
+  assert.ok(ogHtml.includes('&lt;script&gt;bangles&lt;/script&gt;'));
+  assert.ok(!ogHtml.includes('www.prettyglitz.in'));
+
+  const sanitizedJumkhaColors = sanitizeColorVariants(
+    [
+      {
+        colorName: 'Ruby Gold',
+        colorCode: '#9B111E',
+        images: [{ url: '/uploads/media/j1.webp' }],
+        sizes: [{ size: '2.4', stockCount: 5, inStock: true }],
+        stockCount: '8',
+        inStock: false,
+        isDefault: true,
+      },
+      {
+        colorName: 'Emerald Gold',
+        colorCode: '#046307',
+        images: [{ url: '/uploads/media/j2.webp' }],
+        stockCount: 0,
+        inStock: true,
+      },
+    ],
+    { allowSizes: false }
+  );
+  assert.strictEqual(sanitizedJumkhaColors[0].sizes.length, 0);
+  assert.strictEqual(sanitizedJumkhaColors[0].stockCount, 8);
+  assert.strictEqual(sanitizedJumkhaColors[0].inStock, true);
+  assert.strictEqual(sanitizedJumkhaColors[1].stockCount, 0);
+  assert.strictEqual(sanitizedJumkhaColors[1].inStock, false);
+
+  // 12. Storefront out-of-stock products sort at bottom preserving display order inside both groups
+  const orderedSample = [
+    { name: 'OOS First By Order', order: 0, isActive: true, inStock: false },
+    { name: 'In Stock 2', order: 1, isActive: true, inStock: true, inStockCount: 3 },
+    { name: 'OOS Size Pool', order: 2, isActive: true, inStock: true, sizes: [{ size: '2.4', inStock: false, stockCount: 0 }] },
+    { name: 'In Stock 4', order: 3, isActive: true, inStock: true, sizes: [{ size: '2.6', inStock: true, stockCount: 2 }] },
+  ];
+  assert.strictEqual(isProductAvailableForStorefront(orderedSample[0]), false);
+  assert.strictEqual(isProductAvailableForStorefront(orderedSample[2]), false);
+  assert.strictEqual(isProductAvailableForStorefront(orderedSample[3]), true);
+  const partitioned = partitionInStockFirst(orderedSample);
+  assert.deepStrictEqual(
+    partitioned.map((p) => p.name),
+    ['In Stock 2', 'In Stock 4', 'OOS First By Order', 'OOS Size Pool']
+  );
+
+  console.log('All backend tests (media storage, migration, pincode & bulk shipping, DB TTL schemas, category helpers, international phone/country helpers, slug/OG metadata & Jumkhas variants) passed!');
 };
 
 runTests().catch((err) => {

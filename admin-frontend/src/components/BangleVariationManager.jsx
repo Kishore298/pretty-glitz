@@ -21,6 +21,7 @@ const BangleVariationManager = ({
   colorVariants = [],
   onChange,
   onUploadImage,
+  allowSizes = true,
 }) => {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showTemplateBar, setShowTemplateBar] = useState(false);
@@ -37,18 +38,21 @@ const BangleVariationManager = ({
 
   const handleAddSingleVariant = () => {
     const isFirst = colorVariants.length === 0;
-    const initialSizes = templateSizes.map((sz) => ({
-      size: sz,
-      stockCount: 0,
-      inStock: false,
-    }));
+    const initialSizes = allowSizes
+      ? templateSizes.map((sz) => ({
+          size: sz,
+          stockCount: 0,
+          inStock: false,
+        }))
+      : [];
 
     const newVariant = {
       colorName: '',
       colorCode: '#E0218A',
       images: [],
       sizes: initialSizes,
-      inStock: false,
+      stockCount: allowSizes ? undefined : null,
+      inStock: allowSizes ? false : true,
       isDefault: isFirst,
     };
 
@@ -63,12 +67,15 @@ const BangleVariationManager = ({
       colorName: color.name,
       colorCode: color.hex,
       images: [],
-      sizes: selectedSizes.map((sz) => ({
-        size: sz,
-        stockCount: 0,
-        inStock: false,
-      })),
-      inStock: false,
+      sizes: allowSizes
+        ? selectedSizes.map((sz) => ({
+            size: sz,
+            stockCount: 0,
+            inStock: false,
+          }))
+        : [],
+      stockCount: allowSizes ? undefined : null,
+      inStock: allowSizes ? false : true,
       isDefault: isFirstInitial && idx === 0,
     }));
 
@@ -82,24 +89,51 @@ const BangleVariationManager = ({
     const target = colorVariants[cIdx];
     if (!target) return;
 
-    const clonedSizes = (target.sizes || []).map((s) => ({
-      size: s.size,
-      stockCount: 0,
-      inStock: false,
-    }));
+    const clonedSizes = allowSizes
+      ? (target.sizes || []).map((s) => ({
+          size: s.size,
+          stockCount: 0,
+          inStock: false,
+        }))
+      : [];
 
     const duplicated = {
       colorName: '',
       colorCode: target.colorCode || '#C4386C',
       images: [],
       sizes: clonedSizes,
-      inStock: false,
+      stockCount: allowSizes ? undefined : null,
+      inStock: allowSizes ? false : true,
       isDefault: false,
     };
 
     const next = [...colorVariants];
     next.splice(cIdx + 1, 0, duplicated);
     updateVariants(next);
+  };
+
+  const handleColorStockChange = (cIdx, field, rawVal) => {
+    updateVariants((prev) => {
+      const next = [...prev];
+      const current = { ...next[cIdx] };
+      if (field === 'stockCount') {
+        if (rawVal === '' || rawVal === null) {
+          current.stockCount = null;
+        } else {
+          const parsed = Math.max(0, parseInt(rawVal, 10) || 0);
+          current.stockCount = parsed;
+          current.inStock = parsed > 0;
+        }
+      } else if (field === 'inStock') {
+        if (rawVal === true && typeof current.stockCount === 'number' && current.stockCount <= 0) {
+          current.inStock = false;
+        } else {
+          current.inStock = Boolean(rawVal);
+        }
+      }
+      next[cIdx] = current;
+      return next;
+    });
   };
 
   const handleRemoveVariant = (cIdx) => {
@@ -351,7 +385,7 @@ const BangleVariationManager = ({
                 display: 'block',
               }}
             >
-              2. Colour Variations & Size-Wise Inventory
+              {allowSizes ? '2. Colour Variations & Size-Wise Inventory' : '2. Colour Variations & Stock'}
             </span>
             <span
               style={{
@@ -367,26 +401,30 @@ const BangleVariationManager = ({
             </span>
           </div>
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted, #9CA3AF)' }}>
-            Manage colourways with dedicated gallery photos and independent size-level stock.
+            {allowSizes
+              ? 'Manage colourways with dedicated gallery photos and independent size-level stock.'
+              : 'Add colourways with dedicated gallery photos and per-colour stock (no size variants).'}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setShowTemplateBar((prev) => !prev)}
-            className="btn-secondary"
-            style={{
-              padding: '6px 12px',
-              fontSize: '0.78rem',
-              gap: 6,
-              background: showTemplateBar ? 'rgba(201, 168, 76, 0.15)' : undefined,
-              borderColor: showTemplateBar ? 'var(--accent-gold, #C9A84C)' : undefined,
-            }}
-            title="Configure common size template for all colours"
-          >
-            <Sliders size={13} /> Size Template
-          </button>
+          {allowSizes && (
+            <button
+              type="button"
+              onClick={() => setShowTemplateBar((prev) => !prev)}
+              className="btn-secondary"
+              style={{
+                padding: '6px 12px',
+                fontSize: '0.78rem',
+                gap: 6,
+                background: showTemplateBar ? 'rgba(201, 168, 76, 0.15)' : undefined,
+                borderColor: showTemplateBar ? 'var(--accent-gold, #C9A84C)' : undefined,
+              }}
+              title="Configure common size template for all colours"
+            >
+              <Sliders size={13} /> Size Template
+            </button>
+          )}
 
           <button
             type="button"
@@ -416,7 +454,7 @@ const BangleVariationManager = ({
       </div>
 
       {/* ─── Global Size Template Toolbar ─── */}
-      {showTemplateBar && (
+      {allowSizes && showTemplateBar && (
         <div
           style={{
             background: 'rgba(201, 168, 76, 0.05)',
@@ -639,13 +677,13 @@ const BangleVariationManager = ({
             const isPreset = ALL_BANGLE_COLORS.some(
               (c) => c.name.toLowerCase() === (cVar.colorName || '').trim().toLowerCase()
             );
-            const totalStock = (cVar.sizes || []).reduce(
-              (sum, s) => sum + (s.stockCount || 0),
-              0
-            );
-            const hasInStockSize = (cVar.sizes || []).some(
-              (s) => s.inStock && (s.stockCount || 0) > 0
-            );
+            const hasVariantSizes = allowSizes && Array.isArray(cVar.sizes) && cVar.sizes.length > 0;
+            const totalStock = hasVariantSizes
+              ? cVar.sizes.reduce((sum, s) => sum + (s.stockCount || 0), 0)
+              : (typeof cVar.stockCount === 'number' ? cVar.stockCount : null);
+            const hasInStockSize = allowSizes
+              ? (cVar.sizes || []).some((s) => s.inStock && (s.stockCount || 0) > 0)
+              : (cVar.inStock !== false && (typeof cVar.stockCount !== 'number' || cVar.stockCount > 0));
 
             return (
               <div
@@ -662,7 +700,7 @@ const BangleVariationManager = ({
                   gap: 16,
                   position: 'relative',
                   boxSizing: 'border-box',
-                  overflow: 'hidden',
+                  overflow: 'visible',
                   width: '100%',
                   maxWidth: '100%',
                 }}
@@ -725,6 +763,7 @@ const BangleVariationManager = ({
                           { value: '__custom__', label: 'Custom Colour (Manual Entry)' },
                         ]}
                         style={{ width: '100%' }}
+                        menuStyle={{ maxHeight: 190 }}
                       />
                     </div>
                   </div>
@@ -789,12 +828,16 @@ const BangleVariationManager = ({
                         flexShrink: 0,
                       }}
                       title={
-                        hasInStockSize
-                          ? `Total ${totalStock} pieces in stock`
-                          : 'All sizes have 0 stock or are marked out of stock'
+                        allowSizes
+                          ? (hasInStockSize
+                              ? `Total ${totalStock} pieces in stock`
+                              : 'All sizes have 0 stock or are marked out of stock')
+                          : (hasInStockSize ? 'Colour variant in stock' : 'Colour variant out of stock')
                       }
                     >
-                      {hasInStockSize ? `In Stock (${totalStock} pcs)` : 'Out of Stock'}
+                      {hasInStockSize
+                        ? (typeof totalStock === 'number' ? `In Stock (${totalStock} pcs)` : 'In Stock')
+                        : 'Out of Stock'}
                     </span>
 
                     {/* Duplicate Colourway Button */}
@@ -999,7 +1042,8 @@ const BangleVariationManager = ({
                   </div>
                 </div>
 
-                {/* ─── Size-Wise Stock Table / Grid ─── */}
+                {/* ─── Stock Control: Size-Wise Grid (Bangles) OR Direct Colour Stock (Jumkhas) ─── */}
+                {allowSizes ? (
                 <div>
                   <div
                     style={{
@@ -1214,6 +1258,58 @@ const BangleVariationManager = ({
                     </div>
                   )}
                 </div>
+                ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid var(--card-border, rgba(255, 255, 255, 0.08))',
+                  }}
+                >
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary, #D1D5DB)' }}>
+                    Stock Availability for {cVar.colorName || 'Colour'}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Stock Qty:</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={cVar.stockCount ?? ''}
+                        onChange={(e) => handleColorStockChange(cIdx, 'stockCount', e.target.value)}
+                        placeholder="Optional"
+                        className="admin-input"
+                        style={{ width: 84, height: 32, padding: '4px 8px', fontSize: '0.82rem' }}
+                      />
+                    </div>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: typeof cVar.stockCount === 'number' && cVar.stockCount <= 0 ? 'not-allowed' : 'pointer',
+                        color: hasInStockSize ? '#10B981' : '#EF4444',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={typeof cVar.stockCount === 'number' && cVar.stockCount <= 0}
+                        checked={Boolean(hasInStockSize)}
+                        onChange={(e) => handleColorStockChange(cIdx, 'inStock', e.target.checked)}
+                      />
+                      <span>{hasInStockSize ? 'In Stock' : 'Out of Stock'}</span>
+                    </label>
+                  </div>
+                </div>
+                )}
               </div>
             );
           })}
@@ -1237,8 +1333,17 @@ const BangleVariationManager = ({
               No Colour Variations Added Yet
             </h4>
             <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted, #9CA3AF)' }}>
-              Use <strong>Quick Add Colours</strong> to select 12–20 colors from our palette and common
-              sizes at once.
+              {allowSizes ? (
+                <>
+                  Use <strong>Quick Add Colours</strong> to select 12–20 colors from our palette and common
+                  sizes at once.
+                </>
+              ) : (
+                <>
+                  Use <strong>Quick Add Colours</strong> to add multiple colour varieties at once, or click{' '}
+                  <strong>+ 1 Colour</strong> to add one manually.
+                </>
+              )}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
@@ -1273,6 +1378,7 @@ const BangleVariationManager = ({
         onClose={() => setShowQuickAdd(false)}
         existingColorNames={existingColorNames}
         onGenerate={handleBulkGenerate}
+        allowSizes={allowSizes}
       />
     </div>
   );

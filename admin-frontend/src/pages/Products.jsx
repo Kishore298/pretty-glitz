@@ -13,6 +13,7 @@ import {
   Filter,
   CheckCircle2,
   AlertCircle,
+  EyeOff,
   Tag,
   ShoppingBag
 } from 'lucide-react';
@@ -120,7 +121,8 @@ const Products = () => {
     }
 
     let matchesStatus = true;
-    if (activeFilter === 'live') matchesStatus = p.isActive;
+    if (activeFilter === 'live') matchesStatus = p.isActive !== false;
+    else if (activeFilter === 'inactive') matchesStatus = p.isActive === false;
     else if (activeFilter === 'outofstock') matchesStatus = !p.inStock;
     else if (activeFilter === 'offers') matchesStatus = p.isOffer;
 
@@ -338,7 +340,28 @@ const Products = () => {
               }}
             >
               <CheckCircle2 size={12} />
-              <span>Live ({products.filter((p) => p.isActive).length})</span>
+              <span>Live ({products.filter((p) => p.isActive !== false).length})</span>
+            </button>
+            <button
+              onClick={() => setActiveFilter('inactive')}
+              title="Filter off / inactive products hidden from storefront"
+              style={{
+                padding: '5px 12px',
+                borderRadius: 999,
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: activeFilter === 'inactive' ? 'rgba(156, 163, 175, 0.22)' : 'rgba(156, 163, 175, 0.06)',
+                border: activeFilter === 'inactive' ? '1px solid #9CA3AF' : '1px solid rgba(156, 163, 175, 0.22)',
+                color: '#D1D5DB',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <EyeOff size={12} />
+              <span>Inactive ({products.filter((p) => p.isActive === false).length})</span>
             </button>
             <button
               onClick={() => setActiveFilter('outofstock')}

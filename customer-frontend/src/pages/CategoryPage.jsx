@@ -5,9 +5,11 @@ import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronDown, Filter, Check } from 'lucide-react';
+import { resolveStock } from '../utils/stockValidator';
 
 const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest Arrivals', shortLabel: '✨ Newest', icon: '✨' },
+  { value: 'featured', label: 'Featured (Display Order)', shortLabel: '✨ Featured', icon: '✨' },
+  { value: 'newest', label: 'Newest Arrivals', shortLabel: '🕒 Newest', icon: '🕒' },
   { value: 'price-asc', label: 'Price: Low to High', shortLabel: 'Price ⬆', icon: '↑' },
   { value: 'price-desc', label: 'Price: High to Low', shortLabel: 'Price ⬇', icon: '↓' },
   { value: 'size-asc', label: 'Size: Small to Large', shortLabel: 'Size ⬆', icon: '↑' },
@@ -26,7 +28,7 @@ const CategoryPage = () => {
   const [products, setProducts] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('newest'); // newest, price-asc, price-desc
+  const [sortBy, setSortBy] = useState('featured'); // featured (display order), newest, price-asc, price-desc
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef(null);
   const [selectedSub, setSelectedSub] = useState(subcategoryName || searchParams.get('sub') || 'all');
@@ -74,10 +76,10 @@ const CategoryPage = () => {
     setLoading(true);
     try {
       const [prodRes, subRes] = await Promise.all([
-        api.get(`/products?category=${encodeURIComponent(normalizedCategory)}`),
+        api.get(`/products?category=${encodeURIComponent(normalizedCategory)}&activeOnly=true`),
         api.get(`/subcategories?category=${encodeURIComponent(normalizedCategory)}`).catch(() => ({ data: [] }))
       ]);
-      setProducts(prodRes.data || []);
+      setProducts((prodRes.data || []).filter((p) => p.isActive !== false));
       setSubcategories(subRes.data || []);
     } catch (err) {
       console.error(err);
@@ -113,6 +115,11 @@ const CategoryPage = () => {
 
   const getSortedProducts = (prods) => {
     return [...prods].sort((a, b) => {
+      // Always place out-of-stock products at the bottom regardless of display order or sort
+      const aInStock = resolveStock(a).isAvailable ? 0 : 1;
+      const bInStock = resolveStock(b).isAvailable ? 0 : 1;
+      if (aInStock !== bInStock) return aInStock - bInStock;
+
       if (sortBy === 'price-asc') return a.price - b.price;
       if (sortBy === 'price-desc') return b.price - a.price;
       if (sortBy === 'size-asc') {
@@ -129,7 +136,12 @@ const CategoryPage = () => {
         const bMax = bSizes.length ? Math.max(...bSizes) : -1;
         if (aMax !== bMax) return bMax - aMax;
       }
-      return new Date(b.createdAt) - new Date(a.createdAt); // newest
+      if (sortBy === 'featured') {
+        const aOrder = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+        const bOrder = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+      }
+      return new Date(b.createdAt) - new Date(a.createdAt); // newest tie-breaker
     });
   };
 

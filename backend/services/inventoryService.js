@@ -78,7 +78,7 @@ const calculateProductHealth = (product, globalThreshold = GLOBAL_DEFAULT_LOW_ST
     let hasTrackedCounts = false;
 
     product.colorVariants.forEach((cVar) => {
-      if (Array.isArray(cVar.sizes)) {
+      if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
         cVar.sizes.forEach((s) => {
           totalSizesCount++;
           if (typeof s.stockCount === 'number') {
@@ -92,6 +92,18 @@ const calculateProductHealth = (product, globalThreshold = GLOBAL_DEFAULT_LOW_ST
             anyInStock = true;
           }
         });
+      } else {
+        // Color-only variant (e.g. Jumkhas)
+        if (typeof cVar.stockCount === 'number') {
+          hasTrackedCounts = true;
+          totalTracked += cVar.stockCount;
+          if (cVar.inStock && cVar.stockCount > 0) {
+            anyInStock = true;
+            if (cVar.stockCount <= threshold) anyLowStock = true;
+          }
+        } else if (cVar.inStock !== false) {
+          anyInStock = true;
+        }
       }
     });
 
@@ -172,6 +184,8 @@ const recalculateRollups = (product) => {
           }
         });
         cVar.inStock = colorHasAnyStock;
+      } else if (typeof cVar.stockCount === 'number') {
+        cVar.inStock = cVar.stockCount > 0;
       }
       if (cVar.inStock) {
         productHasAnyStock = true;
@@ -289,7 +303,6 @@ const setStock = async ({
     let sizeVariantId = null;
 
     if (tier === 'TIER_1_COLOR_SIZE') {
-      variantType = 'COLOR_SIZE';
       colorVariantId = target.colorVariantId;
       sizeVariantId = target.sizeVariantId;
 
@@ -299,15 +312,22 @@ const setStock = async ({
       if (!cVar) throw new Error('Color variant not found on product.');
       colorName = cVar.colorName;
 
-      const sObj = cVar.sizes.find(
-        (s) => s._id?.toString() === sizeVariantId?.toString() || s.size === target.size
-      );
-      if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found on color "${colorName}".`);
+      if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+        variantType = 'COLOR_SIZE';
+        const sObj = cVar.sizes.find(
+          (s) => s._id?.toString() === sizeVariantId?.toString() || s.size === target.size
+        );
+        if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found on color "${colorName}".`);
 
-      size = sObj.size;
-      sizeVariantId = sObj._id;
-      previousStock = sObj.stockCount;
-      sObj.stockCount = numericVal;
+        size = sObj.size;
+        sizeVariantId = sObj._id;
+        previousStock = sObj.stockCount;
+        sObj.stockCount = numericVal;
+      } else {
+        variantType = 'COLOR_ONLY';
+        previousStock = cVar.stockCount;
+        cVar.stockCount = numericVal;
+      }
     } else if (tier === 'TIER_2_SIZE') {
       variantType = 'SIZE';
       const sObj = product.sizes.find(
@@ -402,7 +422,6 @@ const adjustStock = async ({
     let sizeVariantId = null;
 
     if (tier === 'TIER_1_COLOR_SIZE') {
-      variantType = 'COLOR_SIZE';
       colorVariantId = target.colorVariantId;
       sizeVariantId = target.sizeVariantId;
 
@@ -412,16 +431,24 @@ const adjustStock = async ({
       if (!cVar) throw new Error('Color variant not found on product.');
       colorName = cVar.colorName;
 
-      const sObj = cVar.sizes.find(
-        (s) => s._id?.toString() === sizeVariantId?.toString() || s.size === target.size
-      );
-      if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found.`);
+      if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+        variantType = 'COLOR_SIZE';
+        const sObj = cVar.sizes.find(
+          (s) => s._id?.toString() === sizeVariantId?.toString() || s.size === target.size
+        );
+        if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found.`);
 
-      size = sObj.size;
-      sizeVariantId = sObj._id;
-      previousStock = typeof sObj.stockCount === 'number' ? sObj.stockCount : 0;
-      updatedStock = Math.max(0, previousStock + deltaNum);
-      sObj.stockCount = updatedStock;
+        size = sObj.size;
+        sizeVariantId = sObj._id;
+        previousStock = typeof sObj.stockCount === 'number' ? sObj.stockCount : 0;
+        updatedStock = Math.max(0, previousStock + deltaNum);
+        sObj.stockCount = updatedStock;
+      } else {
+        variantType = 'COLOR_ONLY';
+        previousStock = typeof cVar.stockCount === 'number' ? cVar.stockCount : 0;
+        updatedStock = Math.max(0, previousStock + deltaNum);
+        cVar.stockCount = updatedStock;
+      }
     } else if (tier === 'TIER_2_SIZE') {
       variantType = 'SIZE';
       const sObj = product.sizes.find(
@@ -531,7 +558,7 @@ const updateProductVariants = async ({
         );
         if (!cVar) return;
 
-        if (Array.isArray(inputColor.sizes)) {
+        if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0 && Array.isArray(inputColor.sizes)) {
           inputColor.sizes.forEach((inputSize) => {
             const sObj = cVar.sizes.find(
               (s) =>
@@ -569,9 +596,42 @@ const updateProductVariants = async ({
               sObj.inStock = newStock > 0;
             }
           });
+          cVar.inStock = cVar.sizes.some((s) => s.inStock);
+        } else if (!Array.isArray(cVar.sizes) || cVar.sizes.length === 0) {
+          if (inputColor.stockCount === null || inputColor.stockCount === '') {
+            cVar.stockCount = null;
+            if (inputColor.inStock !== undefined) {
+              cVar.inStock = Boolean(inputColor.inStock);
+            }
+          } else if (inputColor.stockCount !== undefined) {
+            const newStock = Math.max(0, parseInt(inputColor.stockCount, 10) || 0);
+            const prevStock = typeof cVar.stockCount === 'number' ? cVar.stockCount : null;
+            if (cVar.stockCount !== newStock) {
+              const prevNumeric = typeof prevStock === 'number' ? prevStock : 0;
+              logsToCreate.push({
+                productId: product._id,
+                productName: product.name,
+                category: product.category,
+                subcategoryId: product.subcategoryId || null,
+                variantType: 'COLOR_ONLY',
+                colorVariantId: cVar._id,
+                colorName: cVar.colorName,
+                previousStock: prevStock,
+                updatedStock: newStock,
+                quantityChanged: newStock - prevNumeric,
+                operation: 'SET_STOCK',
+                source: admin.source || 'DRAWER_ADMIN',
+                reason,
+                adminId: admin.id || null,
+                adminUsername: admin.username || 'Admin',
+              });
+              cVar.stockCount = newStock;
+              cVar.inStock = newStock > 0;
+            }
+          } else if (inputColor.inStock !== undefined) {
+            cVar.inStock = Boolean(inputColor.inStock);
+          }
         }
-
-        cVar.inStock = Array.isArray(cVar.sizes) && cVar.sizes.some((s) => s.inStock);
       });
     } else if (determinedTier === 'TIER_2_SIZE' && Array.isArray(sizes)) {
       sizes.forEach((inputSize) => {
@@ -722,7 +782,6 @@ const bulkSaveInventory = async ({ updates = [], admin = {} }) => {
           let sizeVariantId = null;
 
           if (tier === 'TIER_1_COLOR_SIZE') {
-            variantType = 'COLOR_SIZE';
             colorVariantId = target.colorVariantId;
             sizeVariantId = target.sizeVariantId;
 
@@ -734,26 +793,40 @@ const bulkSaveInventory = async ({ updates = [], admin = {} }) => {
             if (!cVar) throw new Error('Color variant not found on product.');
             colorName = cVar.colorName;
 
-            const sObj = cVar.sizes.find(
-              (s) =>
-                (sizeVariantId && s._id?.toString() === sizeVariantId.toString()) ||
-                (target.size && s.size?.trim() === target.size.trim())
-            );
-            if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found on color "${colorName}".`);
+            if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+              variantType = 'COLOR_SIZE';
+              const sObj = cVar.sizes.find(
+                (s) =>
+                  (sizeVariantId && s._id?.toString() === sizeVariantId.toString()) ||
+                  (target.size && s.size?.trim() === target.size.trim())
+              );
+              if (!sObj) throw new Error(`Size variant "${target.size || ''}" not found on color "${colorName}".`);
 
-            size = sObj.size;
-            sizeVariantId = sObj._id;
-            previousStock = sObj.stockCount;
+              size = sObj.size;
+              sizeVariantId = sObj._id;
+              previousStock = sObj.stockCount;
 
-            if (item.operation === 'ADJUST_STOCK') {
-              const delta = parseInt(item.delta, 10) || 0;
-              newStock = Math.max(0, (typeof sObj.stockCount === 'number' ? sObj.stockCount : 0) + delta);
+              if (item.operation === 'ADJUST_STOCK') {
+                const delta = parseInt(item.delta, 10) || 0;
+                newStock = Math.max(0, (typeof sObj.stockCount === 'number' ? sObj.stockCount : 0) + delta);
+              } else {
+                newStock = Math.max(0, parseInt(item.value, 10) || 0);
+              }
+
+              sObj.stockCount = newStock;
+              sObj.inStock = newStock > 0;
             } else {
-              newStock = Math.max(0, parseInt(item.value, 10) || 0);
+              variantType = 'COLOR_ONLY';
+              previousStock = cVar.stockCount;
+              if (item.operation === 'ADJUST_STOCK') {
+                const delta = parseInt(item.delta, 10) || 0;
+                newStock = Math.max(0, (typeof cVar.stockCount === 'number' ? cVar.stockCount : 0) + delta);
+              } else {
+                newStock = Math.max(0, parseInt(item.value, 10) || 0);
+              }
+              cVar.stockCount = newStock;
+              cVar.inStock = newStock > 0;
             }
-
-            sObj.stockCount = newStock;
-            sObj.inStock = newStock > 0;
           } else if (tier === 'TIER_2_SIZE') {
             variantType = 'SIZE';
             const sObj = product.sizes.find(
@@ -917,6 +990,26 @@ const processOrderDeduction = async ({ orderId, items = [], session = null }) =>
         updatedStock = sObj.stockCount - item.quantity;
         sObj.stockCount = updatedStock;
       }
+    } else if (tier === 'TIER_1_COLOR_SIZE' && item.colorVariantId) {
+      variantType = 'COLOR_ONLY';
+      colorVariantId = item.colorVariantId;
+
+      const cVar = product.colorVariants.find(
+        (c) => c._id?.toString() === item.colorVariantId.toString()
+      );
+      if (!cVar) {
+        throw new Error(`Color variant not found for item ${item.name}`);
+      }
+      colorName = cVar.colorName;
+
+      if (typeof cVar.stockCount === 'number') {
+        if (cVar.stockCount < item.quantity) {
+          throw new Error(`Insufficient stock for ${item.name} (${colorName}). Only ${cVar.stockCount} available.`);
+        }
+        previousStock = cVar.stockCount;
+        updatedStock = cVar.stockCount - item.quantity;
+        cVar.stockCount = updatedStock;
+      }
     } else if (tier === 'TIER_2_SIZE' && item.size) {
       variantType = 'SIZE';
       const sObj = product.sizes.find((s) => s.size === item.size);
@@ -1042,6 +1135,19 @@ const processOrderRestoration = async ({ orderId, admin = {}, session = null, re
           sObj.stockCount = updatedStock;
           size = sObj.size;
         }
+      }
+    } else if (tier === 'TIER_1_COLOR_SIZE' && item.colorVariantId) {
+      variantType = 'COLOR_ONLY';
+      colorVariantId = item.colorVariantId;
+
+      const cVar = product.colorVariants.find(
+        (c) => c._id?.toString() === item.colorVariantId.toString()
+      );
+      if (cVar && typeof cVar.stockCount === 'number') {
+        colorName = cVar.colorName;
+        previousStock = cVar.stockCount;
+        updatedStock = cVar.stockCount + item.quantity;
+        cVar.stockCount = updatedStock;
       }
     } else if (tier === 'TIER_2_SIZE' && item.size) {
       variantType = 'SIZE';
@@ -1280,19 +1386,28 @@ const previewCsvImport = async (rows = []) => {
         errors.push({ row: rowNum, productId, error: `Color "${targetColor}" not found on product "${product.name}".` });
         continue;
       }
-      const sObj = cVar.sizes.find((s) => s.size === targetSize);
-      if (!sObj) {
-        errors.push({ row: rowNum, productId, error: `Size "${targetSize}" not found under color "${targetColor}".` });
-        continue;
+      if (Array.isArray(cVar.sizes) && cVar.sizes.length > 0) {
+        const sObj = cVar.sizes.find((s) => s.size === targetSize);
+        if (!sObj) {
+          errors.push({ row: rowNum, productId, error: `Size "${targetSize}" not found under color "${targetColor}".` });
+          continue;
+        }
+        previousStock = sObj.stockCount;
+        target = {
+          variantType: 'COLOR_SIZE',
+          colorVariantId: cVar._id,
+          sizeVariantId: sObj._id,
+          colorName: cVar.colorName,
+          size: sObj.size,
+        };
+      } else {
+        previousStock = cVar.stockCount;
+        target = {
+          variantType: 'COLOR_ONLY',
+          colorVariantId: cVar._id,
+          colorName: cVar.colorName,
+        };
       }
-      previousStock = sObj.stockCount;
-      target = {
-        variantType: 'COLOR_SIZE',
-        colorVariantId: cVar._id,
-        sizeVariantId: sObj._id,
-        colorName: cVar.colorName,
-        size: sObj.size,
-      };
     } else if (tier === 'TIER_2_SIZE') {
       const sObj = product.sizes.find((s) => s.size === targetSize);
       if (!sObj) {

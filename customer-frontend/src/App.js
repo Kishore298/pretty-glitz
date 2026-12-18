@@ -201,6 +201,7 @@ function App() {
                         <Route path="/category/:categoryName"                  element={<CategoryPage />} />
                         <Route path="/category/:categoryName/:subcategoryName" element={<CategoryPage />} />
                         <Route path="/product/:id"                             element={<ProductDetail />} />
+                        <Route path="/products/:id"                            element={<ProductDetail />} />
                         <Route path="/search"                  element={<Search />} />
                         <Route path="/offers"                  element={<Offers />} />
                         <Route path="/cart"                    element={<Cart />} />

@@ -13,6 +13,7 @@ import {
   Truck,
   XCircle,
   Copy,
+  Check,
   ExternalLink,
   MessageCircle,
   Send,
@@ -102,7 +103,17 @@ const Orders = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingModalOrder, setLoadingModalOrder] = useState(false);
   const [trackingInput, setTrackingInput] = useState('');
+  const [copiedAwb, setCopiedAwb] = useState('');
   const [statusUpdating, setStatusUpdating] = useState(false);
+
+  const handleCopyAwb = useCallback((awb) => {
+    const val = String(awb || '').trim();
+    if (!val) return;
+    navigator.clipboard?.writeText(val);
+    setCopiedAwb(val);
+    toast.success('AWB number copied!');
+    setTimeout(() => setCopiedAwb((prev) => (prev === val ? '' : prev)), 2000);
+  }, []);
   const [resendingWhatsApp, setResendingWhatsApp] = useState(false);
   const [showResendConfirm, setShowResendConfirm] = useState(false);
   const [customWaText, setCustomWaText] = useState('');
@@ -717,9 +728,45 @@ const Orders = () => {
 
                         <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
                           {order.trackingId ? (
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.76rem', color: '#A78BFA', fontWeight: 600 }}>
-                              {order.trackingId}
-                            </span>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontFamily: 'monospace', fontSize: '0.76rem', color: '#A78BFA', fontWeight: 600 }}>
+                                {order.trackingId}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopyAwb(order.trackingId);
+                                }}
+                                title="Copy AWB Number"
+                                style={{
+                                  background: copiedAwb === order.trackingId ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+                                  border: `1px solid ${copiedAwb === order.trackingId ? '#10B981' : 'rgba(255, 255, 255, 0.12)'}`,
+                                  color: copiedAwb === order.trackingId ? '#34D399' : '#D1D5DB',
+                                  borderRadius: 6,
+                                  padding: '2px 5px',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                {copiedAwb === order.trackingId ? <Check size={11} /> : <Copy size={11} />}
+                              </button>
+                              <a
+                                href="https://stcourier.com/track/shipment"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Track on ST Courier"
+                                style={{
+                                  color: '#A78BFA',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <ExternalLink size={12} />
+                              </a>
+                            </div>
                           ) : (
                             <span style={{ fontSize: '0.74rem', color: order.whatsappDeliveryStatus === 'FAILED' ? '#EF4444' : '#8E889D' }}>
                               WA: {order.whatsappDeliveryStatus || 'PENDING'}
@@ -1222,22 +1269,46 @@ const Orders = () => {
                             </span>
                           </div>
                           {selectedOrder.trackingId && (
-                            <a
-                              href={`https://stcourier.com/track?tracking_no=${encodeURIComponent(selectedOrder.trackingId)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                fontSize: '0.76rem',
-                                color: '#A78BFA',
-                                textDecoration: 'none',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                fontWeight: 600,
-                              }}
-                            >
-                              Open Tracker <ExternalLink size={12} />
-                            </a>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyAwb(selectedOrder.trackingId)}
+                                style={{
+                                  fontSize: '0.72rem',
+                                  fontFamily: 'monospace',
+                                  fontWeight: 700,
+                                  color: copiedAwb === selectedOrder.trackingId ? '#34D399' : '#FAF9FC',
+                                  background: copiedAwb === selectedOrder.trackingId ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+                                  border: `1px solid ${copiedAwb === selectedOrder.trackingId ? '#10B981' : 'rgba(167, 139, 250, 0.35)'}`,
+                                  borderRadius: 6,
+                                  padding: '3px 8px',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                }}
+                                title="Click to copy AWB number"
+                              >
+                                <span>AWB: {selectedOrder.trackingId}</span>
+                                {copiedAwb === selectedOrder.trackingId ? <Check size={11} /> : <Copy size={11} />}
+                              </button>
+                              <a
+                                href="https://stcourier.com/track/shipment"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  fontSize: '0.76rem',
+                                  color: '#A78BFA',
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Open Tracker <ExternalLink size={12} />
+                              </a>
+                            </div>
                           )}
                         </div>
                         <div style={{ display: 'flex', gap: 8 }}>

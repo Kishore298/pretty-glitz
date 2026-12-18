@@ -918,7 +918,12 @@ const Inventory = () => {
                               gap: 8,
                             }}
                           >
-                            <span>Manage {prod.colorVariants?.length || 0} Colors / Sizes</span>
+                            <span>
+                              Manage {prod.colorVariants?.length || 0}{' '}
+                              {prod.colorVariants?.some((c) => Array.isArray(c.sizes) && c.sizes.length > 0)
+                                ? 'Colors / Sizes'
+                                : 'Colors'}
+                            </span>
                             <ChevronRight size={14} />
                           </button>
                         ) : prod.tier === 'TIER_2_SIZE' ? (
