@@ -221,10 +221,26 @@ const OrderDetail = () => {
   const sStyle = STATUS_STYLES[order.status] || STATUS_STYLES.CONFIRMED;
   const statusLabel = STATUS_LABELS[order.status] || order.status.replace('_', ' ');
   const currentStepIdx = TIMELINE_STEPS.findIndex((s) => s.key === order.status);
-  const effectiveShipping = Number(order.shippingCharge || 0);
+  const computedItemsSum = (order.items || []).reduce(
+    (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
+    0
+  );
+  const rawShipping = Number(order.shippingCharge || 0);
+  const effectiveShipping =
+    rawShipping > 0
+      ? rawShipping
+      : !order.isInternationalShipping &&
+        !(order.customer?.country && !isIndiaCountry(order.customer.country)) &&
+        computedItemsSum > 0 &&
+        Number(order.totalAmount || 0) > computedItemsSum
+      ? Math.max(0, Number(order.totalAmount || 0) - computedItemsSum)
+      : 0;
   const itemsSubtotal =
-    Number(order.itemsSubtotal) > 0
+    Number(order.itemsSubtotal) > 0 &&
+    Number(order.itemsSubtotal) + effectiveShipping === Number(order.totalAmount || 0)
       ? Number(order.itemsSubtotal)
+      : computedItemsSum > 0
+      ? computedItemsSum
       : Math.max(0, Number(order.totalAmount || 0) - effectiveShipping);
   const progressRatio =
     TIMELINE_STEPS.length > 1 && currentStepIdx >= 0

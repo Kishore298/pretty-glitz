@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { ensureAdminAccount } = require('../utils/ensureAdminAccount');
 
 let listenersAttached = false;
 
@@ -28,6 +29,9 @@ const connectDB = async () => {
       w: 'majority',
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
+    await ensureAdminAccount().catch((adminErr) => {
+      console.error('[AdminSeed] Admin bootstrap check failed:', adminErr.message);
+    });
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);

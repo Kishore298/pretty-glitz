@@ -186,6 +186,27 @@ const getMyOrderById = async (req, res) => {
       });
     }
 
+    const computedItemsSum = (order.items || []).reduce(
+      (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
+      0
+    );
+    const storedShipping = Number(order.shippingCharge || 0);
+    const resolvedShipping =
+      storedShipping > 0
+        ? storedShipping
+        : !order.isInternationalShipping &&
+          computedItemsSum > 0 &&
+          Number(order.totalAmount || 0) > computedItemsSum
+        ? Math.max(0, Number(order.totalAmount || 0) - computedItemsSum)
+        : 0;
+    const resolvedSubtotal =
+      Number(order.itemsSubtotal) > 0 &&
+      Number(order.itemsSubtotal) + resolvedShipping === Number(order.totalAmount || 0)
+        ? Number(order.itemsSubtotal)
+        : computedItemsSum > 0
+        ? computedItemsSum
+        : Math.max(0, Number(order.totalAmount || 0) - resolvedShipping);
+
     return res.status(200).json({
       success: true,
       order: {
@@ -196,6 +217,9 @@ const getMyOrderById = async (req, res) => {
         paymentMethod: order.paymentMethod || null,
         paymentGatewayPaymentId: order.paymentGatewayPaymentId || null,
         paidAt: order.paidAt || null,
+        itemsSubtotal: resolvedSubtotal,
+        shippingCharge: resolvedShipping,
+        isInternationalShipping: Boolean(order.isInternationalShipping),
         totalAmount: order.totalAmount,
         trackingId: order.trackingId || '',
         courierPartner: order.courierPartner || 'ST Courier',
@@ -211,6 +235,8 @@ const getMyOrderById = async (req, res) => {
           mobile: order.customer?.mobile || '',
           address: order.customer?.address || '',
           city: order.customer?.city || '',
+          state: order.customer?.state || '',
+          country: order.customer?.country || 'India',
           pincode: order.customer?.pincode || '',
           notes: order.customer?.notes || '',
         },
