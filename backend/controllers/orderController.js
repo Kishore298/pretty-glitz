@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
+const User = require('../models/User');
 const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
@@ -77,6 +78,20 @@ const getOrders = async (req, res) => {
       Order.countDocuments({}),
     ]);
 
+    const userIds = [
+      ...new Set(orders.map((o) => (o.userId ? String(o.userId) : '')).filter(Boolean)),
+    ];
+    if (userIds.length > 0) {
+      const users = await User.find({ _id: { $in: userIds } }).select('mobile').lean();
+      const userMobileMap = new Map(users.map((u) => [String(u._id), u.mobile || '']));
+      orders.forEach((o) => {
+        if (o.userId) {
+          const acctMob = userMobileMap.get(String(o.userId));
+          if (acctMob) o.accountMobile = acctMob;
+        }
+      });
+    }
+
     // Aggregate status counts for dashboard tabs
     const statusCountsAgg = await Order.aggregate([
       {
@@ -134,7 +149,15 @@ const getOrderById = async (req, res) => {
       return res.status(404).json({ message: 'Order not found.' });
     }
 
-    return res.status(200).json({ order });
+    const orderObj = order.toObject();
+    if (orderObj.userId) {
+      const acctUser = await User.findById(orderObj.userId).select('mobile').lean();
+      if (acctUser?.mobile) {
+        orderObj.accountMobile = acctUser.mobile;
+      }
+    }
+
+    return res.status(200).json({ order: orderObj });
   } catch (err) {
     console.error('[Orders] getOrderById error:', err);
     return res.status(500).json({ message: 'Failed to fetch order details.' });
@@ -556,9 +579,10 @@ const updateOrderStatus = async (req, res) => {
         }).catch(() => {});
       }
 
-      // Dispatch WhatsApp Order Confirmation / Status Update (for Confirmed, Dispatched, or tracking updates)
+      // Dispatch WhatsApp Order Confirmation / Status Update to customer's account/login number
+      const recipientMobile = await whatsappService.resolveOrderRecipientMobile(order);
       const shouldSendWhatsApp = Boolean(
-        order.customer?.mobile &&
+        recipientMobile &&
         (status || (trackingId !== undefined && trackingId.trim() && order.status === 'DISPATCHED'))
       );
       if (shouldSendWhatsApp) {
@@ -613,7 +637,8 @@ const resendWhatsAppOrderMessage = async (req, res) => {
       return res.status(404).json({ message: 'Order not found.' });
     }
 
-    if (!order.customer?.mobile) {
+    const recipientMobile = await whatsappService.resolveOrderRecipientMobile(order);
+    if (!recipientMobile) {
       return res.status(400).json({ message: 'Customer phone number is missing on this order.' });
     }
 
@@ -635,7 +660,7 @@ const resendWhatsAppOrderMessage = async (req, res) => {
 
     if (customText && customText.trim()) {
       waRes = await whatsappService.dispatchWhatsApp({
-        to: order.customer.mobile,
+        to: recipientMobile,
         text: customText.trim(),
       });
       sentType = 'CUSTOM';
@@ -658,7 +683,7 @@ const resendWhatsAppOrderMessage = async (req, res) => {
     await order.save();
 
     const waLink = whatsappService.generateWhatsAppDeepLink(
-      order.customer.mobile,
+      recipientMobile,
       `Hello ${order.customer.name}! Following up on your order #${order.orderId} (Status: ${order.status}, Total: ₹${order.totalAmount}).`
     );
 

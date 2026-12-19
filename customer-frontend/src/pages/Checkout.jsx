@@ -106,8 +106,8 @@ const Checkout = () => {
     setSelectedAddressId(addr._id);
     setFormData(prev => ({
       ...prev,
-      name: addr.name || prev.name,
-      mobile: addr.mobile || prev.mobile,
+      name: addr.name || user?.name || '',
+      mobile: addr.mobile || user?.mobile || '',
       address: addr.addressLine || addr.address || '',
       city: addr.city || '',
       state: addr.state || 'Tamil Nadu',
@@ -419,20 +419,43 @@ const Checkout = () => {
     e.preventDefault();
     if (!user || submitting || verifyingPayment) return;
 
-    const phoneCheck = validateCheckoutPhone(formData.mobile, formData.country);
+    const activeSelectedAddress =
+      addresses.length > 0 && selectedAddressId
+        ? addresses.find((a) => a._id === selectedAddressId) || null
+        : null;
+
+    const effectiveCustomer = activeSelectedAddress
+      ? {
+          name: activeSelectedAddress.name || formData.name || user?.name || '',
+          mobile: activeSelectedAddress.mobile || user?.mobile || formData.mobile || '',
+          address: activeSelectedAddress.addressLine || activeSelectedAddress.address || formData.address || '',
+          city: activeSelectedAddress.city || formData.city || '',
+          state: activeSelectedAddress.state || formData.state || '',
+          country: (activeSelectedAddress.country || formData.country || 'India').trim(),
+          pincode: activeSelectedAddress.pincode || formData.pincode || '',
+          notes: formData.notes || '',
+        }
+      : {
+          ...formData,
+          country: (formData.country || 'India').trim(),
+        };
+
+    const effectiveIsInternational = !isIndiaCountry(effectiveCustomer.country);
+
+    const phoneCheck = validateCheckoutPhone(effectiveCustomer.mobile, effectiveCustomer.country);
     if (!phoneCheck.valid) {
       setErrorMessage('Please enter a valid contact WhatsApp number (include country code for international).');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
-    if (isInternationalOrder) {
-      if (!formData.country?.trim() || formData.country.trim().length < 2) {
+    if (effectiveIsInternational) {
+      if (!effectiveCustomer.country?.trim() || effectiveCustomer.country.trim().length < 2) {
         setErrorMessage('Please enter your destination country name.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      const cleanPostal = String(formData.pincode || '').trim();
+      const cleanPostal = String(effectiveCustomer.pincode || '').trim();
       if (cleanPostal && !/^[a-zA-Z0-9\s-]{2,12}$/.test(cleanPostal)) {
         setErrorMessage('Please enter a valid postal / ZIP code (2-12 characters) or leave blank.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -443,7 +466,7 @@ const Checkout = () => {
         return;
       }
     } else {
-      const cleanPin = String(formData.pincode || '').replace(/\D/g, '');
+      const cleanPin = String(effectiveCustomer.pincode || '').replace(/\D/g, '');
       if (!/^[1-9]\d{5}$/.test(cleanPin)) {
         setErrorMessage('Please enter a valid 6-digit Indian PIN code to calculate shipping.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -466,11 +489,11 @@ const Checkout = () => {
     try {
       const payload = {
         customer: {
-          ...formData,
-          country: formData.country?.trim() || 'India',
+          ...effectiveCustomer,
+          country: effectiveCustomer.country?.trim() || 'India',
           mobile: phoneCheck.formatted,
         },
-        internationalShippingAgreed: isInternationalOrder ? intlShippingAgreed : false,
+        internationalShippingAgreed: effectiveIsInternational ? intlShippingAgreed : false,
         items: validCartItems.map((item) => ({
           productId: item.product?._id || item.product,
           name: formatProductName(item.product?.name),
@@ -519,8 +542,8 @@ const Checkout = () => {
         description: `Order (${validCartItems.length} ${validCartItems.length === 1 ? 'item' : 'items'})`,
         order_id: data.razorpayOrderId,
         prefill: data.prefill || {
-          name: formData.name,
-          contact: toE164Plus(phoneCheck.formatted || formData.mobile),
+          name: effectiveCustomer.name,
+          contact: toE164Plus(phoneCheck.formatted || effectiveCustomer.mobile),
         },
         theme: {
           color: '#C4386C',

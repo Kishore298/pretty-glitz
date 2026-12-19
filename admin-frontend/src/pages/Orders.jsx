@@ -326,8 +326,9 @@ const Orders = () => {
   };
 
   const openWhatsAppChat = (order) => {
-    if (!order || !order.customer?.mobile) return;
-    const raw = String(order.customer.mobile).trim();
+    const targetMobile = order?.accountMobile || order?.customer?.mobile;
+    if (!order || !targetMobile) return;
+    const raw = String(targetMobile).trim();
     const digits = raw.replace(/\D/g, '');
     const waDigits = digits.length === 10 && /^[6-9]\d{9}$/.test(digits) && !raw.startsWith('+')
       ? `91${digits}`

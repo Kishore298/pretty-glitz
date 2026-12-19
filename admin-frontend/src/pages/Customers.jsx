@@ -67,7 +67,7 @@ const Customers = () => {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'REPEAT' | 'HIGH_SPEND'
-  const [sortBy, setSortBy] = useState('totalSpend'); // 'totalSpend' | 'totalOrders' | 'lastOrderDate'
+  const [sortBy, setSortBy] = useState('lastOrderDate'); // 'lastOrderDate' | 'totalSpend' | 'totalOrders'
 
   // Selected customer for order history & cart/wishlist drawer
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -179,7 +179,9 @@ const Customers = () => {
 
     const identifier = cust.userId || cust.id || cust.phone;
     const [ordersRes, bagRes] = await Promise.allSettled([
-      api.get(`/admin/customers/${encodeURIComponent(cust.phone)}/orders`),
+      api.get(`/admin/customers/${encodeURIComponent(cust.phone)}/orders`, {
+        params: cust.userId || cust.id ? { userId: cust.userId || cust.id } : undefined,
+      }),
       api.get(`/admin/customers/${encodeURIComponent(identifier)}/bag-wishlist`, {
         params: cust.userId || cust.id ? { userId: cust.userId || cust.id } : undefined,
       }),
@@ -485,9 +487,9 @@ const Customers = () => {
             title="Sort Customers"
             align="right"
             options={[
+              { value: 'lastOrderDate', label: 'Most Recent Activity', icon: '🕒' },
               { value: 'totalSpend', label: 'Highest Total Spend', icon: '💰' },
               { value: 'totalOrders', label: 'Most Orders Placed', icon: '📦' },
-              { value: 'lastOrderDate', label: 'Most Recent Activity', icon: '🕒' },
             ]}
           />
         </div>
@@ -641,7 +643,9 @@ const Customers = () => {
                     {/* Last Active */}
                     <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
                       <div style={{ fontSize: '0.8rem', color: '#ACA6B8' }}>
-                        {cust.lastOrderDate ? new Date(cust.lastOrderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                        {cust.lastActivityDate || cust.lastOrderDate
+                          ? new Date(cust.lastActivityDate || cust.lastOrderDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                          : '—'}
                       </div>
                     </td>
 

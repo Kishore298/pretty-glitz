@@ -24,14 +24,14 @@ const canonicalCustomerKey = (raw) => {
  */
 const getCustomers = async (req, res) => {
   try {
-    const { search, sortBy = 'totalSpend', sortOrder = 'desc' } = req.query;
+    const { search, sortBy = 'lastOrderDate', sortOrder = 'desc' } = req.query;
 
     // Fetch orders, registered customers, carts, wishlists, and existing product IDs in parallel
     const [orders, registeredUsers, carts, wishlists, existingProducts] = await Promise.all([
       Order.find({}).sort({ createdAt: -1 }).lean(),
       User.find({ role: 'customer' }).lean(),
-      Cart.find({}).select('userId items.product items.quantity').lean(),
-      Wishlist.find({}).select('userId products').lean(),
+      Cart.find({}).select('userId items.product items.quantity updatedAt').lean(),
+      Wishlist.find({}).select('userId products updatedAt').lean(),
       Product.find({}).select('_id').lean(),
     ]);
 
@@ -47,98 +47,100 @@ const getCustomers = async (req, res) => {
       cartStatsByUserId.set(String(c.userId), {
         totalQty,
         distinctCount: items.length,
+        updatedAt: items.length > 0 ? c.updatedAt || null : null,
       });
     });
 
-    const wishlistCountByUserId = new Map();
+    const wishlistStatsByUserId = new Map();
     wishlists.forEach((w) => {
       if (!w.userId) return;
       const products = (Array.isArray(w.products) ? w.products : []).filter(
         (pid) => pid && existingProductIds.has(String(pid))
       );
-      wishlistCountByUserId.set(String(w.userId), products.length);
+      wishlistStatsByUserId.set(String(w.userId), {
+        count: products.length,
+        updatedAt: products.length > 0 ? w.updatedAt || null : null,
+      });
     });
 
-    // Map by canonical phone key (10-digit Indian or +<E.164> international)
-    const customerMap = new Map();
+    const pickLatestDate = (...dates) => {
+      let best = null;
+      let bestMs = 0;
+      for (const d of dates) {
+        if (!d) continue;
+        const ms = new Date(d).getTime();
+        if (Number.isFinite(ms) && ms > bestMs) {
+          bestMs = ms;
+          best = d;
+        }
+      }
+      return best;
+    };
 
-    // Add registered users first
+    // Map by canonical login phone key and userId — only display registered customer login numbers
+    const customerMap = new Map();
+    const customerByUserId = new Map();
+
+    // Add registered users first (strictly keyed by their login mobile)
     registeredUsers.forEach((u) => {
       const key = canonicalCustomerKey(u.mobile);
-      if (key) {
-        const uid = String(u._id);
-        const cartStats = cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 };
-        const wishlistCount = wishlistCountByUserId.get(uid) || 0;
-        customerMap.set(key, {
-          id: u._id,
-          userId: u._id,
-          name: u.name || 'Customer',
-          phone: key,
-          displayPhone: formatDisplayPhone(u.mobile || key),
-          waDigits: toWhatsAppDigits(u.mobile || key),
-          isRegistered: true,
-          registeredAt: u.createdAt,
-          totalOrders: 0,
-          totalSpend: 0,
-          orders: [],
-          statusCounts: {},
-          lastOrderDate: null,
-          firstOrderDate: null,
-          city: '',
-          address: '',
-          cartItemsCount: cartStats.totalQty,
-          cartDistinctCount: cartStats.distinctCount,
-          wishlistItemsCount: wishlistCount,
-        });
-      }
-    });
-
-    // Aggregate orders
-    orders.forEach((ord) => {
-      const rawPhone = ord.customer?.mobile || ord.customerPhone || ord.shippingAddress?.phone || '';
-      const key = canonicalCustomerKey(rawPhone);
       if (!key) return;
 
+      const uid = String(u._id);
+      const cartStats = cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0, updatedAt: null };
+      const wishlistStats = wishlistStatsByUserId.get(uid) || { count: 0, updatedAt: null };
+      const defaultAddr = Array.isArray(u.addresses)
+        ? u.addresses.find((a) => a && a.isDefault) || u.addresses[0]
+        : null;
+      const initialActivity = pickLatestDate(
+        u.createdAt,
+        u.updatedAt,
+        cartStats.updatedAt,
+        wishlistStats.updatedAt
+      );
+
+      const entry = {
+        id: u._id,
+        userId: u._id,
+        name: u.name || 'Customer',
+        phone: key,
+        displayPhone: formatDisplayPhone(u.mobile || key),
+        waDigits: toWhatsAppDigits(u.mobile || key),
+        isRegistered: true,
+        registeredAt: u.createdAt,
+        lastActivityDate: initialActivity,
+        totalOrders: 0,
+        totalSpend: 0,
+        orders: [],
+        statusCounts: {},
+        lastOrderDate: null,
+        firstOrderDate: null,
+        city: defaultAddr?.city || '',
+        address: defaultAddr?.addressLine || '',
+        cartItemsCount: cartStats.totalQty,
+        cartDistinctCount: cartStats.distinctCount,
+        wishlistItemsCount: wishlistStats.count,
+      };
+
+      customerMap.set(key, entry);
+      customerByUserId.set(uid, entry);
+    });
+
+    // Aggregate orders onto the logged-in customer account (never create duplicate rows from shipping address phones)
+    orders.forEach((ord) => {
       const ordCustomerName = ord.customer?.name || ord.customerName || ord.shippingAddress?.fullName || '';
       const ordCity = ord.customer?.city || ord.customerCity || ord.shippingAddress?.city || '';
       const ordAddress = ord.customer?.address || ord.customerAddress || ord.shippingAddress?.streetAddress || '';
 
-      let cust = customerMap.get(key);
+      let cust = ord.userId ? customerByUserId.get(String(ord.userId)) : null;
       if (!cust) {
-        const uid = ord.userId ? String(ord.userId) : '';
-        const cartStats = uid ? (cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 }) : { totalQty: 0, distinctCount: 0 };
-        const wishlistCount = uid ? (wishlistCountByUserId.get(uid) || 0) : 0;
-        cust = {
-          id: ord.userId || null,
-          userId: ord.userId || null,
-          name: ordCustomerName || 'Guest Customer',
-          phone: key,
-          displayPhone: formatDisplayPhone(rawPhone || key),
-          waDigits: toWhatsAppDigits(rawPhone || key),
-          isRegistered: false,
-          registeredAt: null,
-          totalOrders: 0,
-          totalSpend: 0,
-          orders: [],
-          statusCounts: {},
-          lastOrderDate: null,
-          firstOrderDate: null,
-          city: '',
-          address: '',
-          cartItemsCount: cartStats.totalQty,
-          cartDistinctCount: cartStats.distinctCount,
-          wishlistItemsCount: wishlistCount,
-        };
-        customerMap.set(key, cust);
-      } else if (!cust.userId && ord.userId) {
-        const uid = String(ord.userId);
-        cust.id = ord.userId;
-        cust.userId = ord.userId;
-        const cartStats = cartStatsByUserId.get(uid) || { totalQty: 0, distinctCount: 0 };
-        cust.cartItemsCount = cartStats.totalQty;
-        cust.cartDistinctCount = cartStats.distinctCount;
-        cust.wishlistItemsCount = wishlistCountByUserId.get(uid) || 0;
+        const rawPhone = ord.customer?.mobile || ord.customerPhone || ord.shippingAddress?.phone || '';
+        const key = canonicalCustomerKey(rawPhone);
+        if (key) {
+          cust = customerMap.get(key) || null;
+        }
       }
+      if (!cust) return;
 
       // Update name if customer has a more specific name on order
       if (ordCustomerName && (cust.name === 'Customer' || cust.name === 'Guest Customer')) {
@@ -161,6 +163,7 @@ const getCustomers = async (req, res) => {
       if (!cust.firstOrderDate || ordDate < new Date(cust.firstOrderDate)) {
         cust.firstOrderDate = ord.createdAt;
       }
+      cust.lastActivityDate = pickLatestDate(cust.lastActivityDate, ord.createdAt);
 
       // Latest address & city
       if (!cust.city && ordCity) {
@@ -194,9 +197,20 @@ const getCustomers = async (req, res) => {
     customerList.sort((a, b) => {
       let valA = a[sortBy];
       let valB = b[sortBy];
-      if (sortBy === 'lastOrderDate') {
-        valA = a.lastOrderDate ? new Date(a.lastOrderDate).getTime() : 0;
-        valB = b.lastOrderDate ? new Date(b.lastOrderDate).getTime() : 0;
+      if (sortBy === 'lastOrderDate' || sortBy === 'lastActivityDate') {
+        valA = a.lastActivityDate
+          ? new Date(a.lastActivityDate).getTime()
+          : a.lastOrderDate
+          ? new Date(a.lastOrderDate).getTime()
+          : 0;
+        valB = b.lastActivityDate
+          ? new Date(b.lastActivityDate).getTime()
+          : b.lastOrderDate
+          ? new Date(b.lastOrderDate).getTime()
+          : 0;
+      }
+      if (valA === valB) {
+        return (b.totalSpend || 0) - (a.totalSpend || 0);
       }
       if (sortOrder === 'asc') {
         return valA > valB ? 1 : -1;
@@ -237,24 +251,34 @@ const getCustomers = async (req, res) => {
 const getCustomerOrders = async (req, res) => {
   try {
     const { phone } = req.params;
+    const { userId: queryUserId } = req.query;
     if (!phone) return res.status(400).json({ message: 'Phone number is required.' });
 
     const canonical = canonicalCustomerKey(phone);
     const variants = buildMobileLookupVariants(canonical);
     if (!variants.includes(phone)) variants.push(phone);
 
-    const orders = await Order.find({
-      $or: [
-        { 'customer.mobile': { $in: variants } },
-        { customerPhone: { $in: variants } },
-        { 'shippingAddress.phone': { $in: variants } },
-      ],
-    })
+    // Resolve registered customer account first (by userId or login mobile)
+    let user = null;
+    if (queryUserId && mongoose.Types.ObjectId.isValid(queryUserId)) {
+      user = await User.findOne({ _id: queryUserId, role: 'customer' }).select('-password').lean();
+    }
+    if (!user) {
+      user = await User.findOne({ mobile: { $in: variants }, role: 'customer' }).select('-password').lean();
+    }
+
+    const orderOrConditions = [
+      { 'customer.mobile': { $in: variants } },
+      { customerPhone: { $in: variants } },
+      { 'shippingAddress.phone': { $in: variants } },
+    ];
+    if (user?._id) {
+      orderOrConditions.unshift({ userId: user._id });
+    }
+
+    const orders = await Order.find({ $or: orderOrConditions })
       .sort({ createdAt: -1 })
       .lean();
-
-    // Registered user profile if available
-    const user = await User.findOne({ mobile: { $in: variants }, role: 'customer' }).select('-password').lean();
 
     return res.status(200).json({
       success: true,

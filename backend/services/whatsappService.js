@@ -1,7 +1,31 @@
 const https = require('https');
+const User = require('../models/User');
 const { generateOrderInvoicePdf } = require('./pdfInvoiceService');
 const { toWhatsAppDigits, formatDisplayPhone } = require('../utils/phoneHelper');
 const { stripWwwFromOrigin } = require('../utils/slugHelper');
+
+/**
+ * Resolves the customer's WhatsApp recipient mobile for an order.
+ * Prefers the logged-in customer account's mobile number (not the delivery address phone),
+ * falling back to order.customer.mobile only if no account mobile exists.
+ */
+const resolveOrderRecipientMobile = async (order) => {
+  if (!order) return '';
+  if (order.accountMobile && String(order.accountMobile).trim()) {
+    return String(order.accountMobile).trim();
+  }
+  if (order.userId) {
+    try {
+      const user = await User.findById(order.userId).select('mobile').lean();
+      if (user?.mobile && String(user.mobile).trim()) {
+        return String(user.mobile).trim();
+      }
+    } catch (err) {
+      console.warn('[WhatsApp] Could not resolve customer account mobile:', err.message);
+    }
+  }
+  return String(order.customer?.mobile || '').trim();
+};
 
 /**
  * Retrieves the business support WhatsApp number configured in the environment.
@@ -403,8 +427,9 @@ const sendWhatsAppOtp = async (mobile, otp) => {
  * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendOrderConfirmation = async (order) => {
-  if (!order || !order.customer?.mobile) {
-    throw new Error('Order customer mobile is missing');
+  const recipientMobile = await resolveOrderRecipientMobile(order);
+  if (!order || !recipientMobile) {
+    throw new Error('Customer WhatsApp mobile is missing');
   }
 
   const templateName = (process.env.WHATSAPP_ORDER_CONFIRM_TEMPLATE_NAME || '').trim();
@@ -460,7 +485,7 @@ const sendOrderConfirmation = async (order) => {
     `🔗 *View Details:* ${appBase}/order/${lowerOrderId}`;
 
   return await dispatchWhatsApp({
-    to: order.customer.mobile,
+    to: recipientMobile,
     text,
     template,
   });
@@ -599,8 +624,9 @@ const sendAdminNewOrderAlert = async (order) => {
  * Dynamic URL Button ("View Details", {{1}}): lowercase orderId (`pg-2026-0012`)
  */
 const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
-  if (!order || !order.customer?.mobile) {
-    throw new Error('Order customer mobile is missing');
+  const recipientMobile = await resolveOrderRecipientMobile(order);
+  if (!order || !recipientMobile) {
+    throw new Error('Customer WhatsApp mobile is missing');
   }
 
   const status = newStatus || order.status;
@@ -653,7 +679,7 @@ const sendOrderStatusUpdate = async (order, newStatus, details = {}) => {
     `🔗 *View Details:* ${trackBase}/order/${lowerOrderId}`;
 
   return await dispatchWhatsApp({
-    to: order.customer.mobile,
+    to: recipientMobile,
     text,
     template,
   });
@@ -699,6 +725,7 @@ module.exports = {
   getBusinessWhatsAppNumber,
   getAdminWhatsAppNumber,
   normalizeWhatsAppPhone,
+  resolveOrderRecipientMobile,
   appendSupportInfo,
   isWhatsAppConfigured,
   buildTemplatePayload,
